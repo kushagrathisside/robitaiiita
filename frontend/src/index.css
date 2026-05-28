@@ -1,0 +1,96 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: "Inter", sans-serif;
+    background-color: #0A0F1E;
+    color: #F9FAFB;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+  }
+
+  #root {
+    min-height: 100vh;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: "Space Grotesk", sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #0A0F1E;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #1F2937;
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #00C9A7;
+  }
+}
+
+@layer components {
+  .page-fade-in {
+    animation: fadeIn 0.3s ease-in-out;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .hero-grid {
+    background-image:
+      radial-gradient(circle, rgba(0, 201, 167, 0.08) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  .teal-glow {
+    box-shadow: 0 0 20px rgba(0, 201, 167, 0.3);
+  }
+
+  .card-hover {
+    @apply transition-all duration-200 hover:border-accent/50;
+  }
+
+  .nav-link-active {
+    @apply text-accent relative;
+  }
+
+  .nav-link-active::after {
+    content: "";
+    @apply absolute bottom-0 left-0 right-0 h-0.5 bg-accent;
+  }
+}
+
+@layer utilities {
+  .text-gradient {
+    background: linear-gradient(135deg, #00C9A7, #0EA5E9);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .bg-grid-pattern {
+    background-image:
+      linear-gradient(rgba(0, 201, 167, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 201, 167, 0.05) 1px, transparent 1px);
+    background-size: 50px 50px;
+  }
+}

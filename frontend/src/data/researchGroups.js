@@ -1,0 +1,88 @@
+export const researchGroups = [
+  {
+    id: "rg001",
+    name: "Human-Robot Interaction",
+    shortName: "HRI",
+    domain: "Human-Robot Interaction",
+    description:
+      "Investigates the principles and design of systems that allow humans and robots to interact naturally. Research spans gesture recognition, social robotics, emotion-aware systems, and multimodal communication interfaces.",
+    supervisor: "Prof. G.C. Nandi",
+    lead: { name: "Arjun Sharma", batch: "2023" },
+    memberCount: 8,
+    tags: ["HRI", "Gesture Recognition", "Social Robotics", "Affective Computing"],
+    status: "active",
+    formed: "2021",
+  },
+  {
+    id: "rg002",
+    name: "Mobile Robotics & Navigation",
+    shortName: "MRN",
+    domain: "Mobile Robotics",
+    description:
+      "Focuses on autonomous mobile platforms, path planning algorithms, SLAM, obstacle avoidance, and multi-robot coordination in unstructured environments.",
+    supervisor: "Dr. Rahul Kala",
+    lead: { name: "Priya Mehta", batch: "2022" },
+    memberCount: 7,
+    tags: ["SLAM", "Path Planning", "Autonomous Navigation", "ROS"],
+    status: "active",
+    formed: "2020",
+  },
+  {
+    id: "rg003",
+    name: "Computer Vision & Perception",
+    shortName: "CVP",
+    domain: "Computer Vision",
+    description:
+      "Develops vision-based perception systems for robots including object detection, scene understanding, depth estimation, and real-time visual tracking using classical and deep learning approaches.",
+    supervisor: "Prof. G.C. Nandi",
+    lead: { name: "Sneha Gupta", batch: "2023" },
+    memberCount: 6,
+    tags: ["Object Detection", "Deep Learning", "3D Vision", "OpenCV"],
+    status: "active",
+    formed: "2022",
+  },
+  {
+    id: "rg004",
+    name: "Embedded Systems & Control",
+    shortName: "ESC",
+    domain: "Embedded Systems",
+    description:
+      "Works on low-level hardware-software integration for robotic platforms, including motor control, real-time operating systems, sensor fusion, and custom PCB design for robotic actuators.",
+    supervisor: "Dr. Rahul Kala",
+    lead: { name: "Vikram Patel", batch: "2022" },
+    memberCount: 5,
+    tags: ["RTOS", "Sensor Fusion", "Motor Control", "FPGA"],
+    status: "active",
+    formed: "2021",
+  },
+  {
+    id: "rg005",
+    name: "Machine Learning for Robotics",
+    shortName: "MLR",
+    domain: "Machine Learning",
+    description:
+      "Applies machine learning, deep reinforcement learning, and neural architectures to robotic decision-making, imitation learning, sim-to-real transfer, and adaptive robot behavior.",
+    supervisor: "Prof. G.C. Nandi",
+    lead: { name: "Tanvi Reddy", batch: "2023" },
+    memberCount: 9,
+    tags: ["Reinforcement Learning", "Neural Networks", "Sim-to-Real", "PyTorch"],
+    status: "active",
+    formed: "2022",
+  },
+  {
+    id: "rg006",
+    name: "Natural Language & Multimodal Interaction",
+    shortName: "NLM",
+    domain: "Natural Language Processing",
+    description:
+      "Researches language grounding, speech-based robot control, multimodal instruction following, and conversational AI systems for social and assistive robots.",
+    supervisor: "Prof. G.C. Nandi",
+    lead: { name: "Rohan Mishra", batch: "2023" },
+    memberCount: 6,
+    tags: ["NLP", "Speech Recognition", "Language Grounding", "LLMs for Robotics"],
+    status: "active",
+    formed: "2023",
+  },
+];
+
+export default researchGroups;
