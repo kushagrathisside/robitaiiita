@@ -1,6 +1,6 @@
 # Robita CIR — Operations Manual
 
-> Personal reference for Kushagra. Last updated: 2026-05-27.
+> Personal reference for Kushagra. Last updated: 2026-05-28.
 
 ---
 
@@ -27,6 +27,7 @@
 # 1. Clone and configure
 cp .env.example .env
 # Edit .env — change POSTGRES_PASSWORD, SECRET_KEY, S3_SECRET_KEY at minimum
+# SECRET_KEY: python -c "import secrets; print(secrets.token_hex(32))"
 
 # 2. Start all services (DB + MinIO + backend + frontend)
 docker compose up --build
@@ -43,6 +44,12 @@ The app is then at:
 - API docs: http://localhost:8000/api/docs
 - MinIO console: http://localhost:9001 (user: minioadmin / minioadmin by default)
 
+> **WSL2 note**: The Docker containers cannot reach PyPI due to WSL2/Docker Desktop VM DNS isolation.
+> Python packages are installed from pre-downloaded wheels in `backend/wheels/` — no internet needed inside the build.
+> See [Regenerating Python wheels](#regenerating-python-wheels) if you add packages.
+
+> **Port note**: PostgreSQL is exposed on host port **5433** (not 5432) because the host machine already runs PostgreSQL on 5432.
+
 ### Day-to-day
 
 ```bash
@@ -55,11 +62,50 @@ docker compose down -v     # stop AND wipe all data (full reset)
 ### Backend-only hot reload (faster dev cycle)
 
 ```bash
-# Stop the backend container, run locally against the dockerized DB
+# Stop the backend container, run locally against the dockerized DB + MinIO
 docker compose up db minio -d
+
 cd backend
-pip install -r requirements.txt
+pip install --no-index --find-links=./wheels -r requirements.txt
+DATABASE_URL=postgresql+asyncpg://robita:robita_dev_pw@localhost:5433/robita_db \
+S3_ENDPOINT=http://localhost:9000 \
+SECRET_KEY=dev_secret_for_local \
+RATE_LIMIT_ENABLED=false \
 uvicorn app.main:app --reload --port 8000
+```
+
+### Smoke-testing the API (WSL2)
+
+On WSL2, HTTP calls from the host go through the institutional proxy and get intercepted.
+Test from inside the container instead:
+
+```bash
+docker compose exec backend python3 -c "
+import httpx
+r = httpx.post('http://localhost:8000/api/auth/login',
+               data={'username': 'admin@robita.iiita.ac.in', 'password': 'admin@robita123'},
+               headers={'Content-Type': 'application/x-www-form-urlencoded'})
+token = r.json()['access_token']
+me = httpx.get('http://localhost:8000/api/auth/me',
+               headers={'Authorization': f'Bearer {token}'})
+print(me.json())
+"
+```
+
+### Regenerating Python wheels
+
+If you add or upgrade a package in `requirements.txt`, regenerate the wheels on the host (which has internet access):
+
+```bash
+cd backend
+rm -rf wheels/
+pip download \
+  --python-version 3.12 \
+  --platform manylinux_2_17_x86_64 \
+  --only-binary=:all: \
+  -r requirements.txt \
+  -d wheels/
+docker compose up --build backend
 ```
 
 ---
@@ -67,11 +113,11 @@ uvicorn app.main:app --reload --port 8000
 ## 2. Running Tests
 
 ```bash
-# Create the test DB once
-psql -U robita -h localhost -c "CREATE DATABASE robita_test;"
+# Create the test DB once (note: port 5433 on this machine)
+psql -h localhost -p 5433 -U robita -c "CREATE DATABASE robita_test;"
 
 cd backend
-pip install -r requirements-test.txt
+pip install --no-index --find-links=./wheels -r requirements-test.txt
 
 # Run everything
 pytest
@@ -79,21 +125,29 @@ pytest
 # Run a specific file
 pytest tests/test_auth.py
 
-# Run with output
+# Verbose output
 pytest -v --tb=short
 
-# Run only failing tests
+# Re-run only last failures
 pytest --lf
 ```
 
-The test suite creates its own tables in `robita_test`, seeds them, runs all tests, then drops everything. Tests are fully isolated from your dev data.
+Tests create their own tables in `robita_test`, seed them, run all tests, then drop everything. Fully isolated from dev data.
 
 **Env vars respected by tests:**
+
 | Var | Default in tests | Purpose |
 |---|---|---|
-| `DATABASE_URL_TEST` | `postgresql+asyncpg://robita:robita_dev_pw@localhost:5432/robita_test` | Test DB |
+| `DATABASE_URL_TEST` | `postgresql+asyncpg://robita:robita_dev_pw@localhost:5432/robita_test` | Test DB URL |
 | `RATE_LIMIT_ENABLED` | `false` (forced by conftest) | Prevents rate-limit flakiness |
 | `SECRET_KEY` | `test_secret_key_…` (forced by conftest) | Bypasses prod secret check |
+
+> **Port mismatch**: The conftest default uses port 5432, but on this machine the DB container is on 5433.
+> Set `DATABASE_URL_TEST` explicitly when running tests from the host:
+> ```bash
+> DATABASE_URL_TEST=postgresql+asyncpg://robita:robita_dev_pw@localhost:5433/robita_test pytest
+> ```
+> Running tests from inside the container (port 5432 internally) works without this override.
 
 ---
 
@@ -130,11 +184,21 @@ docker compose exec backend alembic revision --autogenerate -m "describe the cha
 ### Connect directly to the database
 
 ```bash
-# From host (port 5432 is exposed in dev)
-psql -U robita -h localhost -d robita_db
+# From host (port 5433 on this machine)
+psql -h localhost -p 5433 -U robita -d robita_db
 
-# From inside the container
+# From inside the container (port 5432 internally)
 docker compose exec db psql -U robita -d robita_db
+```
+
+### Backup and restore
+
+```bash
+# Backup
+docker compose exec db pg_dump -U robita robita_db > backup-$(date +%Y%m%d).sql
+
+# Restore
+cat backup-20260101.sql | docker compose exec -T db psql -U robita robita_db
 ```
 
 ### Reset everything
@@ -163,9 +227,9 @@ Returns pool stats: `pool_size`, `checked_in`, `checked_out`, `overflow`.
 |---|---|
 | **Student** | View notices |
 | **Research Group Lead** | Everything above + upload/delete own resources, update own group info, invite members to own group |
-| **Management Committee** | Everything above + create/edit own notices, create/edit own news articles |
-| **Moderator** | Everything above + edit/delete any notice or news, manage resources for all groups |
-| **President** | Everything above + invite/remove members in any group |
+| **Management Committee** | Everything above + create/edit own notices, create/edit own news articles, upload/delete own resources |
+| **Moderator** | Everything above + edit/delete *any* notice or news, manage resources for all groups |
+| **President** | Everything above + invite/remove members in *any* group |
 | **Admin** | Everything — including editing any user's profile (`PROFILE_EDIT_ANY`) |
 
 ### Change a user's role (via psql)
@@ -184,14 +248,25 @@ Valid role strings: `Student`, `Research Group Lead`, `Management Committee`, `P
 UPDATE users SET is_active = false WHERE email = 'someone@iiita.ac.in';
 ```
 
-This immediately invalidates their JWT (the login check requires `is_active = true`). Their refresh token will also fail on the next rotation attempt.
+This immediately invalidates their JWT (login check requires `is_active = true`). Their refresh token will also fail on the next rotation attempt.
 
-### Create a new user (via seed script pattern)
-
-Add an entry to `seed.py`'s user list and re-run `python seed.py`. The script is idempotent for groups/research-groups but may insert duplicate users — check the email column first:
+### Revoke all sessions for a user
 
 ```sql
-SELECT id, email, role FROM users ORDER BY role;
+UPDATE refresh_tokens
+SET revoked_at = now()
+WHERE user_id = (SELECT id FROM users WHERE email = 'someone@iiita.ac.in')
+  AND revoked_at IS NULL;
+```
+
+### View active sessions
+
+```sql
+SELECT rt.user_id, u.email, rt.created_at, rt.expires_at, rt.ip_address, rt.user_agent
+FROM refresh_tokens rt
+JOIN users u ON u.id = rt.user_id
+WHERE rt.revoked_at IS NULL AND rt.expires_at > now()
+ORDER BY rt.created_at DESC;
 ```
 
 ### View audit log
@@ -210,22 +285,24 @@ SELECT * FROM audit_log WHERE actor_id = 'u001';
 SELECT * FROM audit_log WHERE action IN ('member.invite', 'member.remove');
 ```
 
-### Revoke all sessions for a user
+### Add a new user
 
-```sql
-UPDATE refresh_tokens
-SET revoked_at = now()
-WHERE user_id = '<user_id>' AND revoked_at IS NULL;
+Edit `backend/seed.py` and add the user to the users list, then:
+
+```bash
+docker compose exec backend python seed.py
 ```
 
-### View active sessions
+Or directly via psql (hash the password first):
+
+```python
+# Get the bcrypt hash
+python3 -c "import bcrypt; print(bcrypt.hashpw(b'newpassword', bcrypt.gensalt()).decode())"
+```
 
 ```sql
-SELECT rt.user_id, u.email, rt.created_at, rt.expires_at, rt.ip_address, rt.user_agent
-FROM refresh_tokens rt
-JOIN users u ON u.id = rt.user_id
-WHERE rt.revoked_at IS NULL AND rt.expires_at > now()
-ORDER BY rt.created_at DESC;
+INSERT INTO users (id, name, email, hashed_password, role, is_active)
+VALUES (gen_random_uuid(), 'New User', 'newuser@iiita.ac.in', '<hash>', 'Student', true);
 ```
 
 ---
@@ -235,35 +312,36 @@ ORDER BY rt.created_at DESC;
 ### How it works
 
 - **Dev**: MinIO runs as a Docker container. Backend uses `http://minio:9000` internally. Pre-signed URLs use `http://localhost:9000` so your browser can reach them.
-- **Prod**: MinIO still runs in Docker but is not exposed. Pre-signed URLs use your public domain (`https://robita.iiita.ac.in`).
-- **Fallback**: If `S3_ENDPOINT` is empty in the env, files are stored on local disk at `UPLOAD_DIR` and served via `GET /api/files/<key>` (auth-gated).
+- **Prod**: MinIO runs in Docker but is not exposed externally. Pre-signed URLs use your public domain.
+- **Fallback**: If `S3_ENDPOINT` is empty in `.env`, files are stored on local disk at `UPLOAD_DIR` and served via `GET /api/files/<key>` (auth-gated).
 
 ### Access the MinIO console (dev)
 
 http://localhost:9001
 
-Default credentials: `minioadmin` / `minioadmin` (configured in `.env`).
+Credentials: `minioadmin` / `minioadmin` (or whatever you set in `.env`).
 
 ### Create the bucket manually (if not auto-created)
 
+The S3Storage backend creates the bucket automatically on startup. If it fails:
+
 ```bash
-# Via MinIO client inside the container
 docker compose exec minio mc alias set local http://localhost:9000 minioadmin minioadmin
 docker compose exec minio mc mb local/robita
 ```
 
-### File layout inside the bucket
+### File layout in the bucket
 
 ```
 robita/
-├── avatars/          ← user profile pictures  (key: avatars/<user_id>.jpg)
-└── resources/        ← uploaded documents      (key: resources/<uuid>.pdf)
+├── avatars/      ← user profile pictures  (key: avatars/<user_id>.jpg)
+└── resources/    ← uploaded documents      (key: resources/<uuid>.pdf)
 ```
 
 ### Backup MinIO data
 
 ```bash
-# Copy all objects to a local directory
+# Mirror all objects to a local directory
 docker compose exec minio mc mirror local/robita /backup/robita-$(date +%Y%m%d)
 ```
 
@@ -284,7 +362,7 @@ Returns:
 ```json
 { "access_token": "<jwt>", "token_type": "bearer" }
 ```
-Also sets an `HttpOnly` cookie `refresh_token` (valid for 30 days).
+Also sets an `HttpOnly; Secure; SameSite=Strict` cookie `refresh_token` (valid for 30 days, scoped to `/api/auth` path only).
 
 ### Use the access token
 
@@ -300,10 +378,10 @@ Access tokens expire in **15 minutes**.
 When you get a `401`, call:
 ```
 POST /api/auth/refresh
-(cookie refresh_token is sent automatically)
+(cookie refresh_token is sent automatically by the browser)
 ```
 
-Returns a new `access_token` and rotates the cookie.
+Returns a new `access_token` and rotates the cookie (old refresh token is immediately revoked).
 
 ### Logout
 
@@ -311,17 +389,17 @@ Returns a new `access_token` and rotates the cookie.
 POST /api/auth/logout
 ```
 
-Revokes the refresh token in the DB and clears the cookie. The access token expires naturally (max 15 min).
+Revokes the refresh token in the DB and clears the cookie. The access token expires naturally (max 15 min remaining).
 
 ### Rate limit on login
 
-`POST /api/auth/login` is limited to **5 requests per minute per IP**. Exceeding this returns `429 Too Many Requests`.
+`POST /api/auth/login` is limited to **5 requests per minute per IP**. Returns `429 Too Many Requests` when exceeded.
 
 ---
 
 ## 7. API Quick Reference
 
-All endpoints are documented interactively at `/api/docs` (Swagger UI) and `/api/redoc`.
+Interactive docs: `/api/docs` (Swagger UI) — `/api/redoc` (ReDoc)
 
 ### Pagination
 
@@ -329,33 +407,37 @@ All list endpoints accept `?skip=0&limit=50` (max `limit=200`).
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| `POST` | `/api/auth/login` | — | Login (rate limited: 5/min) |
+| `POST` | `/api/auth/login` | — | Login — rate limited 5/min |
 | `POST` | `/api/auth/refresh` | cookie | Rotate refresh token |
 | `POST` | `/api/auth/logout` | cookie | Revoke session |
-| `GET` | `/api/auth/me` | Bearer | Current user info |
-| `GET` | `/api/profile/{id}` | — | Public profile |
+| `GET` | `/api/auth/me` | Bearer | Current user info (with email) |
+| `GET` | `/api/profile/{id}` | — | Public profile (no email) |
 | `PATCH` | `/api/profile/me` | Bearer | Update own profile |
-| `POST` | `/api/profile/me/avatar` | Bearer | Upload avatar |
-| `PATCH` | `/api/profile/{id}` | Admin | Admin edit profile |
-| `GET` | `/api/members` | — | List members (filterable) |
+| `POST` | `/api/profile/me/avatar` | Bearer | Upload avatar (JPEG/PNG/WebP/GIF, max 5 MB) |
+| `PATCH` | `/api/profile/{id}` | Admin | Admin edit any profile (audit-logged) |
+| `GET` | `/api/research-groups` | — | List all groups |
+| `GET` | `/api/research-groups/{id}` | — | Get single group |
+| `GET` | `/api/members` | — | List members (filter: group, batch) |
+| `GET` | `/api/members/me` | Bearer | Same as `/auth/me` |
 | `POST` | `/api/members/invite` | RG Lead+ | Invite user to group |
 | `DELETE` | `/api/members/{id}` | President/Admin | Remove member |
-| `GET` | `/api/notices` | Bearer | List notices |
+| `GET` | `/api/notices` | Bearer | List notices (pinned first) |
 | `POST` | `/api/notices` | MC/Mod/Pres/Admin | Create notice |
 | `PATCH` | `/api/notices/{id}` | MC (own) / Mod+ | Update notice |
 | `DELETE` | `/api/notices/{id}` | Mod/Pres/Admin | Delete notice |
+| `POST` | `/api/notices/{id}/read` | Bearer | Mark notice read (no-op stub) |
 | `GET` | `/api/news` | — | List news articles |
+| `GET` | `/api/news/{id}` | — | Get single article |
 | `POST` | `/api/news` | MC/Mod/Pres/Admin | Create article |
 | `PATCH` | `/api/news/{id}` | MC/Mod/Pres/Admin | Update article |
 | `DELETE` | `/api/news/{id}` | Mod/Pres/Admin | Delete article |
-| `GET` | `/api/resources` | Bearer | List resources |
-| `POST` | `/api/resources` | RG Lead+ | Upload resource |
-| `GET` | `/api/resources/{id}/download` | Bearer | Download resource |
+| `GET` | `/api/resources` | Bearer | List resources (filter: type, semester, group) |
+| `POST` | `/api/resources` | RG Lead+ | Upload resource (multipart, max `MAX_UPLOAD_MB`) |
+| `GET` | `/api/resources/{id}/download` | Bearer | Download (FileResponse or presigned redirect) |
 | `DELETE` | `/api/resources/{id}` | Owner / Mod+ | Delete resource |
-| `GET` | `/api/research-groups` | — | List groups |
-| `GET` | `/api/files/{path}` | Bearer | Serve file (local storage only) |
+| `GET` | `/api/files/{path}` | Bearer | Serve file (local storage mode only) |
 | `GET` | `/health` | — | Liveness probe |
-| `GET` | `/health/db` | — | DB pool stats |
+| `GET` | `/health/db` | — | DB connectivity + pool stats |
 
 ---
 
@@ -363,8 +445,8 @@ All list endpoints accept `?skip=0&limit=50` (max `limit=200`).
 
 ### Prerequisites
 
-1. A server (Ubuntu 22.04 recommended) with Docker + Docker Compose installed.
-2. A domain pointed at the server's public IP (DNS A-record).
+1. A server (Ubuntu 22.04+) with Docker + Docker Compose v2 installed.
+2. A domain pointed at the server's IP (DNS A-record).
 3. Ports 80 and 443 open in the firewall.
 
 ### First deploy
@@ -375,9 +457,14 @@ git clone <repo> /opt/robita && cd /opt/robita
 
 # Configure environment
 cp .env.example .env
-nano .env   # fill in POSTGRES_PASSWORD, SECRET_KEY, S3_SECRET_KEY, DOMAIN, CERTBOT_EMAIL
+nano .env
+# Required: POSTGRES_PASSWORD, SECRET_KEY, S3_SECRET_KEY, DOMAIN, CERTBOT_EMAIL
+# Also update: CORS_ORIGINS=https://<DOMAIN>
 
-# Build and start (HTTP only first — needed for certificate issuance)
+# Update nginx domain placeholder
+sed -i "s/DOMAIN_PLACEHOLDER/$DOMAIN/g" nginx/nginx.prod.conf
+
+# Build and start (HTTP first — needed for certificate issuance)
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
 
 # Issue TLS certificate (one-time)
@@ -395,37 +482,21 @@ docker compose exec backend alembic upgrade head
 docker compose exec backend python seed.py
 ```
 
-After this, the app is live at `https://<DOMAIN>`.
-
-### Update nginx domain placeholder
-
-The nginx config uses the literal string `DOMAIN_PLACEHOLDER`. Replace it with your domain:
-
-```bash
-sed -i "s/DOMAIN_PLACEHOLDER/$DOMAIN/g" nginx/nginx.prod.conf
-```
-
 ### Subsequent deploys
 
 ```bash
 git pull
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
-docker compose exec backend alembic upgrade head   # if there are new migrations
+docker compose exec backend alembic upgrade head   # only if there are new migrations
 ```
+
+### Production wheel build
+
+On the production server (which has internet access), you don't need the wheels workaround. Edit `backend/Dockerfile` to remove the `--no-index --find-links` flags and use normal `pip install -r requirements.txt`.
 
 ### TLS auto-renewal
 
-The `certbot` container renews certificates every 12 hours automatically. No manual action needed.
-
-### Backups
-
-```bash
-# PostgreSQL dump
-docker compose exec db pg_dump -U robita robita_db > backup-$(date +%Y%m%d).sql
-
-# Restore
-cat backup-20260101.sql | docker compose exec -T db psql -U robita robita_db
-```
+The `certbot` container renews certificates every 12 hours automatically.
 
 ---
 
@@ -433,51 +504,119 @@ cat backup-20260101.sql | docker compose exec -T db psql -U robita robita_db
 
 ### `SECRET_KEY is the insecure development default`
 
-The app refuses to start if `SECRET_KEY` is the placeholder value and `RATE_LIMIT_ENABLED=true`. Fix: set a real `SECRET_KEY` in `.env`.
+The app refuses to start if `SECRET_KEY` is the placeholder and `RATE_LIMIT_ENABLED=true`. Fix:
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+# paste the output into .env as SECRET_KEY=...
+docker compose up -d backend
+```
 
 ### `DB migrations out of date` warning in logs
 
-Run `docker compose exec backend alembic upgrade head`.
+```bash
+docker compose exec backend alembic upgrade head
+```
 
 ### `429 Too Many Requests` on login
 
-You've hit the 5/minute per-IP rate limit. Wait 1 minute. If this happens in tests, make sure `RATE_LIMIT_ENABLED=false` is set before the app is imported.
+You've hit the 5/minute per-IP rate limit. Wait 1 minute. In tests, ensure `RATE_LIMIT_ENABLED=false` is set before the app is imported (conftest.py already does this).
+
+### Docker build can't install packages (WSL2)
+
+Docker containers on WSL2 can't reach PyPI. The build uses pre-downloaded wheels from `backend/wheels/`. If the build fails with `ERROR: Could not find a version that satisfies the requirement ...`:
+
+1. Regenerate wheels from the host (which has internet):
+   ```bash
+   cd backend && rm -rf wheels/
+   pip download --python-version 3.12 --platform manylinux_2_17_x86_64 \
+     --only-binary=:all: -r requirements.txt -d wheels/
+   ```
+2. Rebuild: `docker compose up --build backend`
+
+### API calls from host return `Gateway Timeout` (WSL2)
+
+The institutional proxy intercepts outgoing HTTP. Test from inside the container instead:
+
+```bash
+docker compose exec backend python3 -c "
+import httpx
+r = httpx.get('http://localhost:8000/health')
+print(r.json())
+"
+```
 
 ### MinIO health check failing
 
 ```bash
 docker compose logs minio
-# Common cause: permissions on minio_data volume
+# Common fix: recreate the volume
 docker compose down
-docker volume rm robita_minio_data  # if you're OK losing dev files
-docker compose up -d
+docker volume rm robitaiiita_minio_data   # check exact name with: docker volume ls
+docker compose up -d minio
+```
+
+### Tests fail with `asyncpg.InvalidCatalogNameError`
+
+The test database doesn't exist. Create it:
+
+```bash
+psql -h localhost -p 5433 -U robita -c "CREATE DATABASE robita_test;"
+```
+
+Then pass the port-corrected URL:
+
+```bash
+DATABASE_URL_TEST=postgresql+asyncpg://robita:robita_dev_pw@localhost:5433/robita_test pytest
+```
+
+### `DuplicateTable` or `DuplicateObject` during migration
+
+Usually means migration state is inconsistent. Check the current head:
+
+```bash
+docker compose exec backend alembic current
+docker compose exec db psql -U robita -d robita_db -c "SELECT * FROM alembic_version;"
+```
+
+If the DB is at an unexpected revision, you may need to manually delete the `alembic_version` row and re-run from scratch (dev only):
+
+```bash
+docker compose exec db psql -U robita -d robita_db -c "DELETE FROM alembic_version;"
+docker compose exec backend alembic upgrade head
+```
+
+### `userrole invalid input value` on login
+
+SQLAlchemy is storing enum `.name` (e.g. `research_group_lead`) but the PostgreSQL type expects `.value` (e.g. `Research Group Lead`). Check that `app/models/user.py` has:
+
+```python
+role: Mapped[UserRole] = mapped_column(
+    Enum(UserRole, values_callable=lambda obj: [e.value for e in obj]),
+    ...
+)
 ```
 
 ### Frontend shows old data after profile update
 
-The `avatar_path` field stores the storage key (e.g., `avatars/u001.jpg`), not a URL. The frontend must convert it via:
-- **Local storage**: `GET /api/files/avatars/u001.jpg` (with auth header)
-- **MinIO**: The backend's `storage.url(key)` generates a pre-signed URL — the profile response already has the correct URL.
+The `avatar_path` field stores a storage key (`avatars/u001.jpg`), not a URL.
+- **Local storage**: fetch `GET /api/files/avatars/u001.jpg` with `Authorization: Bearer <token>`
+- **MinIO**: the backend generates a 1-hour presigned URL via `storage.url(key)` — the profile response already contains it
 
-### Tests fail with `asyncpg.InvalidCatalogNameError`
-
-The test database doesn't exist. Run:
-```bash
-psql -U robita -h localhost -c "CREATE DATABASE robita_test;"
-```
-
-### Check if a refresh token is valid
+### Check if a refresh token is active
 
 ```sql
-SELECT * FROM refresh_tokens
-WHERE token_hash = encode(sha256('<raw_token>'::bytea), 'hex');
+SELECT id, user_id, created_at, expires_at, revoked_at, ip_address
+FROM refresh_tokens
+ORDER BY created_at DESC
+LIMIT 10;
 ```
 
 ---
 
 ## 10. Credentials Reference
 
-See `CREDENTIALS.local` (gitignored) for all dev/test credentials.
+See `CREDENTIALS.local` (gitignored) for the deployed dev credentials.
 
 ### Default dev credentials (from seed.py)
 
@@ -492,14 +631,17 @@ See `CREDENTIALS.local` (gitignored) for all dev/test credentials.
 
 ### Dev infrastructure
 
-| Service | URL | Credentials |
-|---|---|---|
-| PostgreSQL | localhost:5432 | robita / robita_dev_pw |
-| MinIO API | http://localhost:9000 | minioadmin / minioadmin |
-| MinIO Console | http://localhost:9001 | minioadmin / minioadmin |
-| API Docs | http://localhost:8000/api/docs | — |
+| Service | Host URL | Internal URL | Credentials |
+|---|---|---|---|
+| PostgreSQL | localhost:**5433** | db:5432 | robita / robita_dev_pw |
+| MinIO API | http://localhost:9000 | http://minio:9000 | minioadmin / minioadmin |
+| MinIO Console | http://localhost:9001 | — | minioadmin / minioadmin |
+| Backend API | http://localhost:8000 | http://backend:8000 | — |
+| API Docs | http://localhost:8000/api/docs | — | — |
+| Frontend | http://localhost | — | — |
 
-> All prod credentials must be changed before deployment. Generate a secure secret key with:
+> **All prod credentials must be changed before deployment.**
+> Generate a secure secret key:
 > ```bash
 > python -c "import secrets; print(secrets.token_hex(32))"
 > ```
