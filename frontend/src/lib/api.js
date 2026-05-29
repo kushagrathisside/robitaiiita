@@ -145,9 +145,15 @@ export const noticesApi = {
 
 export const resourcesApi = {
   list: (params) => api.get("/api/resources", { params }),
-  // Do NOT set Content-Type manually — Axios detects FormData and sets the correct
-  // multipart/form-data boundary automatically. Overriding it drops the boundary.
-  upload: (formData) => api.post("/api/resources", formData),
+  // onProgress: (pct) => void — called with 0-100 as bytes are sent
+  // signal: AbortSignal — pass controller.signal to enable cancel
+  upload: (formData, { onProgress, signal } = {}) =>
+    api.post("/api/resources", formData, {
+      onUploadProgress: onProgress
+        ? (e) => onProgress(e.total ? Math.round((e.loaded * 100) / e.total) : 0)
+        : undefined,
+      signal,
+    }),
   download: (id) => api.get(`/api/resources/${id}/download`, { responseType: "blob" }),
   delete: (id) => api.delete(`/api/resources/${id}`),
 };

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
-import { Search, Upload, FileText, Download, Trash2 } from "lucide-react";
+import { Search, Upload, FileText, Download, Trash2, X, CheckCircle, AlertCircle, Loader2 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import { resourcesApi, avatarUrl } from "../../lib/api";
+import { resourcesApi } from "../../lib/api";
 import Badge from "../../components/ui/Badge";
 import Modal from "../../components/ui/Modal";
 import Button from "../../components/ui/Button";
@@ -33,6 +33,79 @@ function fmt(bytes) {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+// ── Upload progress panel (bottom-right) ────────────────────────────────────
+
+function UploadTracker({ uploads, onCancel, onDismiss }) {
+  if (uploads.length === 0) return null;
+
+  return (
+    <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2 w-80">
+      {uploads.map((u) => (
+        <div key={u.id}
+          className="bg-surface border border-border rounded-xl shadow-2xl overflow-hidden animate-[fadeIn_0.2s_ease-out]">
+          {/* Header */}
+          <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+            <div className="flex items-center gap-2 min-w-0">
+              {u.status === "uploading" && (
+                <Loader2 size={14} className="text-accent animate-spin flex-shrink-0" />
+              )}
+              {u.status === "done" && (
+                <CheckCircle size={14} className="text-accent flex-shrink-0" />
+              )}
+              {u.status === "error" && (
+                <AlertCircle size={14} className="text-red-400 flex-shrink-0" />
+              )}
+              <p className="text-light text-xs font-medium truncate">{u.name}</p>
+            </div>
+            <div className="flex items-center gap-1 flex-shrink-0 ml-2">
+              {u.status === "uploading" && (
+                <button
+                  onClick={() => onCancel(u.id)}
+                  className="text-muted hover:text-red-400 transition-colors text-[11px] px-2 py-0.5 border border-border rounded hover:border-red-400/40"
+                >
+                  Cancel
+                </button>
+              )}
+              <button
+                onClick={() => onDismiss(u.id)}
+                className="text-muted hover:text-light transition-colors p-0.5 rounded"
+              >
+                <X size={13} />
+              </button>
+            </div>
+          </div>
+
+          {/* Progress / status */}
+          <div className="px-4 py-2.5">
+            {u.status === "uploading" && (
+              <>
+                <div className="flex items-center justify-between text-[11px] text-muted mb-1.5">
+                  <span>Uploading…</span>
+                  <span>{u.progress}%</span>
+                </div>
+                <div className="w-full bg-border rounded-full h-1">
+                  <div
+                    className="bg-accent h-1 rounded-full transition-all duration-300"
+                    style={{ width: `${u.progress}%` }}
+                  />
+                </div>
+              </>
+            )}
+            {u.status === "done" && (
+              <p className="text-accent text-xs">Upload complete</p>
+            )}
+            {u.status === "error" && (
+              <p className="text-red-400 text-xs">{u.error || "Upload failed"}</p>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Resource card ────────────────────────────────────────────────────────────
 
 function ResourceCard({ resource, onDownload, onDelete, canDelete }) {
   return (
@@ -78,40 +151,35 @@ function ResourceCard({ resource, onDownload, onDelete, canDelete }) {
   );
 }
 
-function UploadModal({ open, onClose, onUploaded }) {
-  const addToast = useToast();
-  const { user } = useAuth();
+// ── Upload modal ─────────────────────────────────────────────────────────────
+
+function UploadModal({ open, onClose, onStartUpload }) {
   const [form, setForm] = useState({
     title: "", resource_type: "Notes", semester: "", year: "", description: "",
   });
   const [file, setFile] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = async (e) => {
+  const reset = () => {
+    setForm({ title: "", resource_type: "Notes", semester: "", year: "", description: "" });
+    setFile(null);
+  };
+
+  const handleSubmit = (e) => {
     e.preventDefault();
-    if (!file) { addToast("Please select a file", "error"); return; }
-    setSubmitting(true);
-    try {
-      const fd = new FormData();
-      Object.entries(form).forEach(([k, v]) => v && fd.append(k, v));
-      fd.append("file", file);
-      const res = await resourcesApi.upload(fd);
-      addToast("Resource uploaded!", "success");
-      onUploaded(res.data);
-      onClose();
-      setForm({ title: "", resource_type: "Notes", semester: "", year: "", description: "" });
-      setFile(null);
-    } catch (err) {
-      addToast(err.response?.data?.detail || "Upload failed", "error");
-    } finally {
-      setSubmitting(false);
-    }
+    if (!file) return;
+    const fd = new FormData();
+    Object.entries(form).forEach(([k, v]) => v && fd.append(k, v));
+    fd.append("file", file);
+    // Hand off to parent immediately — modal closes, tracker panel shows
+    onStartUpload(file.name, fd);
+    reset();
+    onClose();
   };
 
   const inputCls = "w-full bg-primary border border-border rounded-lg px-3 py-2.5 text-light text-sm focus:outline-none focus:border-accent transition-colors";
 
   return (
-    <Modal open={open} onClose={onClose} title="Upload Resource">
+    <Modal open={open} onClose={() => { reset(); onClose(); }} title="Upload Resource">
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-muted text-xs mb-1.5">Title *</label>
@@ -120,7 +188,7 @@ function UploadModal({ open, onClose, onUploaded }) {
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-muted text-xs mb-1.5">Category *</label>
+            <label className="block text-muted text-xs mb-1.5">Category</label>
             <select value={form.resource_type} onChange={(e) => setForm((f) => ({ ...f, resource_type: e.target.value }))}
               className={inputCls + " cursor-pointer"}>
               {RESOURCE_TYPES.filter((t) => t.id !== "all").map((t) => (
@@ -142,15 +210,19 @@ function UploadModal({ open, onClose, onUploaded }) {
         <div>
           <label className="block text-muted text-xs mb-1.5">Description</label>
           <textarea value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-            rows={3} placeholder="Brief description..." className={inputCls + " resize-none"} />
+            rows={2} placeholder="Brief description..." className={inputCls + " resize-none"} />
         </div>
+        {/* File picker */}
         <div
           className="border-2 border-dashed border-border rounded-xl p-6 text-center hover:border-accent/40 transition-colors cursor-pointer"
           onClick={() => document.getElementById("rh-file-input").click()}
         >
           <Upload size={22} className="text-muted mx-auto mb-2" />
           {file ? (
-            <p className="text-accent text-sm">{file.name}</p>
+            <div>
+              <p className="text-accent text-sm font-medium">{file.name}</p>
+              <p className="text-muted text-xs mt-1">{fmt(file.size)}</p>
+            </div>
           ) : (
             <>
               <p className="text-muted text-sm">Click or drag file here</p>
@@ -158,19 +230,26 @@ function UploadModal({ open, onClose, onUploaded }) {
             </>
           )}
           <input id="rh-file-input" type="file" className="hidden"
-            accept=".pdf,.docx,.pptx,.zip,.xlsx"
-            onChange={(e) => setFile(e.target.files?.[0] || null)} />
+            accept=".pdf,.docx,.pptx,.zip,.xlsx,.txt,.png,.jpg,.jpeg"
+            onChange={(e) => {
+              const f = e.target.files?.[0] || null;
+              setFile(f);
+              // Pre-fill title from filename if not already typed
+              if (f) setForm((prev) => ({ ...prev, title: prev.title || f.name.replace(/\.[^/.]+$/, "") }));
+            }} />
         </div>
         <div className="flex gap-3 justify-end">
-          <Button variant="secondary" size="sm" type="button" onClick={onClose}>Cancel</Button>
-          <Button variant="primary" size="sm" type="submit" disabled={submitting}>
-            {submitting ? "Uploading…" : "Upload Resource"}
+          <Button variant="secondary" size="sm" type="button" onClick={() => { reset(); onClose(); }}>Cancel</Button>
+          <Button variant="primary" size="sm" type="submit" disabled={!file || !form.title}>
+            <Upload size={13} /> Upload
           </Button>
         </div>
       </form>
     </Modal>
   );
 }
+
+// ── Main ResourceHub ─────────────────────────────────────────────────────────
 
 export function ResourceHub() {
   const { user } = useAuth();
@@ -182,8 +261,11 @@ export function ResourceHub() {
   const [search, setSearch] = useState("");
   const [filterType, setFilterType] = useState("all");
   const [uploadOpen, setUploadOpen] = useState(false);
-  const PAGE = 20;
 
+  // Active uploads tracked separately from the modal
+  const [uploads, setUploads] = useState([]); // {id, name, progress, status, ctrl, error}
+
+  const PAGE = 20;
   const canUpload = CAN_UPLOAD.includes(user?.role);
 
   const load = useCallback(async (skip = 0, append = false) => {
@@ -206,14 +288,46 @@ export function ResourceHub() {
 
   useEffect(() => { load(0, false); }, [load]);
 
+  // Start upload — closes modal immediately, tracks in panel
+  const handleStartUpload = (filename, formData) => {
+    const id = Date.now();
+    const ctrl = new AbortController();
+
+    setUploads((prev) => [...prev, { id, name: filename, progress: 0, status: "uploading", ctrl }]);
+
+    resourcesApi.upload(formData, {
+      onProgress: (pct) =>
+        setUploads((prev) => prev.map((u) => u.id === id ? { ...u, progress: pct } : u)),
+      signal: ctrl.signal,
+    })
+      .then((res) => {
+        setUploads((prev) => prev.map((u) => u.id === id ? { ...u, status: "done", progress: 100 } : u));
+        setResources((prev) => [res.data, ...prev]);
+      })
+      .catch((err) => {
+        if (err.code === "ERR_CANCELED" || err.name === "CanceledError") {
+          setUploads((prev) => prev.filter((u) => u.id !== id));
+        } else {
+          const msg = err.response?.data?.detail || "Upload failed";
+          setUploads((prev) => prev.map((u) => u.id === id ? { ...u, status: "error", error: msg } : u));
+          addToast(msg, "error");
+        }
+      });
+  };
+
+  const cancelUpload = (id) => {
+    const u = uploads.find((x) => x.id === id);
+    if (u) u.ctrl.abort();
+  };
+
+  const dismissUpload = (id) =>
+    setUploads((prev) => prev.filter((u) => u.id !== id));
+
   const handleDownload = async (resource) => {
     try {
       const res = await resourcesApi.download(resource.id);
       const url = URL.createObjectURL(new Blob([res.data]));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = resource.title;
-      a.click();
+      const a = document.createElement("a"); a.href = url; a.download = resource.title; a.click();
       URL.revokeObjectURL(url);
     } catch {
       addToast("Download failed", "error");
@@ -224,10 +338,8 @@ export function ResourceHub() {
     try {
       await resourcesApi.delete(id);
       setResources((prev) => prev.filter((r) => r.id !== id));
-      addToast("Resource deleted", "success");
-    } catch {
-      addToast("Delete failed", "error");
-    }
+      addToast("Resource deleted.", "success");
+    } catch { addToast("Delete failed.", "error"); }
   };
 
   const canDelete = (r) =>
@@ -238,7 +350,7 @@ export function ResourceHub() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <p className="text-muted text-sm">
-          {loading ? "Loading…" : `${resources.length} resource${resources.length !== 1 ? "s" : ""} found`}
+          {loading ? "Loading…" : `${resources.length} resource${resources.length !== 1 ? "s" : ""}`}
         </p>
         {canUpload && (
           <Button variant="primary" size="sm" onClick={() => setUploadOpen(true)}>
@@ -272,23 +384,20 @@ export function ResourceHub() {
         <div className="text-center py-16 bg-surface border border-border rounded-xl">
           <FileText size={40} className="text-muted mx-auto mb-3" />
           <p className="text-light font-semibold">No resources found</p>
-          <p className="text-muted text-sm mt-1">Try adjusting your filters</p>
+          <p className="text-muted text-sm mt-1">Try adjusting your filters or upload the first resource.</p>
         </div>
       ) : (
         <div className="space-y-3">
           {resources.map((r) => (
             <ResourceCard
-              key={r.id}
-              resource={r}
-              onDownload={handleDownload}
-              onDelete={handleDelete}
+              key={r.id} resource={r}
+              onDownload={handleDownload} onDelete={handleDelete}
               canDelete={canDelete(r)}
             />
           ))}
           {hasMore && (
             <button
-              onClick={() => load(resources.length, true)}
-              disabled={loadingMore}
+              onClick={() => load(resources.length, true)} disabled={loadingMore}
               className="w-full py-3 text-accent text-sm font-medium border border-accent/20 rounded-xl hover:bg-accent/5 transition-colors disabled:opacity-60"
             >
               {loadingMore ? "Loading…" : "Load more"}
@@ -297,11 +406,15 @@ export function ResourceHub() {
         </div>
       )}
 
+      {/* Upload modal */}
       <UploadModal
         open={uploadOpen}
         onClose={() => setUploadOpen(false)}
-        onUploaded={(r) => setResources((prev) => [r, ...prev])}
+        onStartUpload={handleStartUpload}
       />
+
+      {/* Upload tracker panel — bottom right */}
+      <UploadTracker uploads={uploads} onCancel={cancelUpload} onDismiss={dismissUpload} />
     </div>
   );
 }
