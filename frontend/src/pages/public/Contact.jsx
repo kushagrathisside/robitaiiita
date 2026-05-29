@@ -1,22 +1,27 @@
-// Contact page — contact info, map placeholder, and contact form with toast.
+// Contact page — contact info, map placeholder, and contact form wired to POST /api/public/contact.
 import { useState } from "react";
 import { MapPin, Mail, Phone, Printer, Send } from "lucide-react";
 import PageHero from "../../components/ui/PageHero";
 import { useToast } from "../../components/ui/Toast";
+import { publicApi } from "../../lib/api";
 
 export function Contact() {
   const addToast = useToast();
   const [form, setForm] = useState({ name: "", email: "", subject: "", message: "" });
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
+    try {
+      await publicApi.contact(form);
       setForm({ name: "", email: "", subject: "", message: "" });
       addToast("Message sent! We'll get back to you soon.", "success");
-    }, 800);
+    } catch {
+      addToast("Failed to send message. Please email robita@iiita.ac.in directly.", "error");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const update = (field) => (e) => setForm({ ...form, [field]: e.target.value });
@@ -94,8 +99,6 @@ export function Contact() {
                 <p className="text-muted text-sm">Map will be embedded here</p>
                 <p className="text-muted text-xs mt-1">IIIT Allahabad, Prayagraj</p>
               </div>
-              {/* Uncomment when you have an embed key: */}
-              {/* <iframe src="..." width="100%" height="100%" frameBorder="0" /> */}
             </div>
           </div>
 

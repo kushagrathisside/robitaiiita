@@ -1,5 +1,7 @@
 # ── Personal reference (never commit) ──────────────────────────────────────────
 CREDENTIALS.local
+docs/summary_constitution.txt
+docs/helperprompt.txt
 
 # ── Environment (never commit) ─────────────────────────────────────────────────
 .env

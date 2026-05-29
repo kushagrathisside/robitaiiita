@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Upload, FileText, Download, Trash2, HardDrive } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import { resourcesApi } from "../../lib/api";
+import { resourcesApi, downloadResource } from "../../lib/api";
 import Badge from "../../components/ui/Badge";
 import Button from "../../components/ui/Button";
 import { useToast } from "../../components/ui/Toast";
@@ -65,10 +65,7 @@ export function MyRepository() {
 
   const handleDownload = async (resource) => {
     try {
-      const res = await resourcesApi.download(resource.id);
-      const url = URL.createObjectURL(new Blob([res.data]));
-      const a = document.createElement("a"); a.href = url; a.download = resource.title; a.click();
-      URL.revokeObjectURL(url);
+      await downloadResource(resource.id, resource.title);
     } catch { addToast("Download failed", "error"); }
   };
 

@@ -35,11 +35,14 @@ export function Settings() {
   const [passwords, setPasswords] = useState({ current: "", next: "", confirm: "" });
   const [savingPw, setSavingPw] = useState(false);
 
-  // Notification prefs (local state — no backend yet)
-  const [prefs, setPrefs] = useState({
-    newNotices: true,
-    monthlyReminders: true,
-    groupActivity: false,
+  const PREF_KEY = "robita_notif_prefs";
+  const [prefs, setPrefs] = useState(() => {
+    try {
+      const stored = localStorage.getItem(PREF_KEY);
+      return stored ? JSON.parse(stored) : { newNotices: true, monthlyReminders: true, groupActivity: false };
+    } catch {
+      return { newNotices: true, monthlyReminders: true, groupActivity: false };
+    }
   });
 
   const isLocalAuth = !user?.auth_provider || user.auth_provider === "local";
@@ -172,7 +175,7 @@ export function Settings() {
           <Shield size={18} className="text-accent" /> Notification Preferences
         </h2>
         <p className="text-muted text-xs mb-6">
-          Email notifications are sent when the email service is configured.
+          Preferences are saved in your browser. Email notifications are sent when the email service is configured on the server.
         </p>
         <div className="space-y-5">
           {[
@@ -188,8 +191,10 @@ export function Settings() {
               <Toggle
                 enabled={prefs[key]}
                 onToggle={() => {
-                  setPrefs({ ...prefs, [key]: !prefs[key] });
-                  addToast(`${label} ${!prefs[key] ? "enabled" : "disabled"}.`, "info");
+                  const updated = { ...prefs, [key]: !prefs[key] };
+                  setPrefs(updated);
+                  localStorage.setItem(PREF_KEY, JSON.stringify(updated));
+                  addToast(`${label} ${updated[key] ? "enabled" : "disabled"}.`, "info");
                 }}
               />
             </div>

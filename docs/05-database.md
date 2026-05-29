@@ -1,6 +1,6 @@
 # Database Schema
 
-**Engine:** PostgreSQL 16 · **Migrations:** Alembic (head = `0004`) · **Driver:** asyncpg (runtime), psycopg2 (Alembic)
+**Engine:** PostgreSQL 16 · **Migrations:** Alembic (head = `0005`) · **Driver:** asyncpg (runtime), psycopg2 (Alembic)
 
 ---
 
@@ -17,6 +17,7 @@ Central identity table. `auth_provider` controls which credential system owns th
 | hashed_password | VARCHAR(256) | bcrypt hash (only used when auth_provider = 'local') |
 | role | userrole ENUM | Student · Alumni · Faculty · Research Group Lead · Management Committee · Moderator · CIR Head · Admin |
 | auth_provider | VARCHAR(16) | 'local' (default) · 'erp' · 'sso' |
+| position_title | VARCHAR(128) NULL | Human-readable role/portfolio title set by Admin/CIR Head. e.g. "President", "Events & Academic Activities Lead", "Head of CIR". |
 | batch | VARCHAR(10) | Admission year e.g. "2023" |
 | program | VARCHAR(256) | e.g. "M.Tech Robotics and Machine Intelligence" |
 | research_group_id | VARCHAR(36) FK→research_groups | |
@@ -29,7 +30,11 @@ Central identity table. `auth_provider` controls which credential system owns th
 | linkedin_url | VARCHAR(256) | |
 | portfolio_url | VARCHAR(256) | |
 
+**CIR Head vs President:** The `cir_head` role belongs to the faculty member who heads the Centre (Prof. G.C. Nandi). The President (elected M.Tech student, operational head of Robita) has role `management_committee` with `position_title = "President"` and leads the IRR research group.
+
 ### `research_groups`
+Includes the Institutional Research Registry (IRR, id `rg-irr`) as a permanent group led by the President.
+
 | Column | Type | Notes |
 |---|---|---|
 | id | VARCHAR(36) PK | |
@@ -37,7 +42,8 @@ Central identity table. `auth_provider` controls which credential system owns th
 | short_name | VARCHAR(16) | e.g. "HRI" |
 | domain | VARCHAR(128) | |
 | description | TEXT | |
-| supervisor | VARCHAR(128) | Faculty name (denorm) |
+| supervisor | VARCHAR(128) | Faculty name (denorm text) |
+| supervisor_id | VARCHAR(36) NULL | FK (no DB constraint) to users.id — links to the supervisor's user record for profile fetching |
 | lead_id | VARCHAR(36) FK→users (nullable) | |
 | lead_name | VARCHAR(128) | Synced on user name update |
 | lead_batch | VARCHAR(10) | |

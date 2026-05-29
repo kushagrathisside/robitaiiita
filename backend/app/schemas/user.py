@@ -75,6 +75,7 @@ class UserOut(BaseModel):
     # Exposed so the frontend knows whether to show password-change controls.
     # 'local' = Robita password | 'erp' = IIITA ERP (future) | 'sso' = future
     auth_provider: str = "local"
+    position_title: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -106,6 +107,7 @@ class PublicProfileOut(BaseModel):
     github_url: str | None = None
     linkedin_url: str | None = None
     portfolio_url: str | None = None
+    position_title: str | None = None
     # Populated by router via separate queries
     publications: list[PublicationOut] = []
     achievements: list[AchievementOut] = []
@@ -120,6 +122,7 @@ class UserUpdate(BaseModel):
     role: UserRole | None = None
     is_active: bool | None = None
     research_group_id: str | None = None
+    position_title: str | None = None
 
 
 # ── Faculty / Alumni extensions ───────────────────────────────────────────────

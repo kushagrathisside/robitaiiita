@@ -63,6 +63,8 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
+    // Revoke the server-side refresh token (fire-and-forget; don't block UI)
+    authApi.logout().catch(() => {});
     clearAccessToken();
     setUser(null);
   };

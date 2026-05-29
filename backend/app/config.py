@@ -47,6 +47,16 @@ class Settings(BaseSettings):
     # ── Redis (job queue) ─────────────────────────────────────────────────────
     redis_url: str = "redis://redis:6379/0"
 
+    # ── Frontend ───────────────────────────────────────────────────────────────
+    # Base URL the browser uses to reach the frontend (no trailing slash).
+    # Used to build password-reset links in emails.
+    frontend_base_url: str = "http://localhost"
+
+    # ── Cookie security ────────────────────────────────────────────────────────
+    # Set True in production (HTTPS). False in dev (HTTP) so the browser
+    # stores the httponly refresh-token cookie over plain HTTP.
+    cookie_secure: bool = False
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",")]

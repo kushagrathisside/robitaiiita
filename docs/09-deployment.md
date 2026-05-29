@@ -135,7 +135,7 @@ SMTP_FROM=noreply@robita.iiita.ac.in
 SMTP_TLS=true
 ```
 
-The reset link format is `http://localhost/reset-password?token=<raw>` (update the hostname for production via a `FRONTEND_URL` env var in a future iteration).
+The reset link format is `{FRONTEND_BASE_URL}/reset-password?token=<raw>`. Set `FRONTEND_BASE_URL` in `.env` to your public domain for production (e.g. `https://robita.iiita.ac.in`).
 
 ---
 
@@ -151,6 +151,8 @@ Additional required env vars:
 ```env
 DOMAIN=robita.iiita.ac.in
 CERTBOT_EMAIL=admin@iiita.ac.in
+FRONTEND_BASE_URL=https://robita.iiita.ac.in   # used in password-reset emails
+COOKIE_SECURE=true                             # required for HTTPS cookie security
 ```
 
 | Service | Change from dev |
@@ -217,6 +219,8 @@ docker compose exec backend python seed.py
 | `ERP_API_URL` | No | `""` | IIITA ERP API (future — leave empty) |
 | `ERP_API_KEY` | No | `""` | |
 | `REDIS_URL` | No | `redis://redis:6379/0` | arq broker |
+| `FRONTEND_BASE_URL` | No | `http://localhost` | Base URL used in password-reset email links. Set to your public domain in production. |
+| `COOKIE_SECURE` | No | `false` | Set `true` in production (HTTPS) so the refresh-token cookie is only sent over TLS. |
 | `DOMAIN` | Prod only | — | Domain for nginx TLS |
 | `CERTBOT_EMAIL` | Prod only | — | Let's Encrypt registration |
 

@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import {
   Edit2, Save, X, Camera, Plus, Trash2,
   Mail, Calendar, FlaskConical, GitBranch, Briefcase, Globe,
-  BookOpen, Trophy, Code2, Link,
+  BookOpen, Trophy, Code2, Link, Building2, GraduationCap,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { profileApi, publicationsApi, achievementsApi, researchGroupsApi, avatarUrl } from "../../lib/api";
@@ -11,12 +11,20 @@ import Badge from "../../components/ui/Badge";
 import Avatar from "../../components/ui/Avatar";
 import { useToast } from "../../components/ui/Toast";
 
-const TABS = [
-  { id: "overview", label: "Overview" },
-  { id: "bio", label: "Bio & Links" },
-  { id: "publications", label: "Publications" },
-  { id: "achievements", label: "Achievements" },
-];
+const FACULTY_ROLES = ["Faculty", "CIR Head"];
+const ALUMNI_ROLES = ["Alumni"];
+
+function buildTabs(role) {
+  const tabs = [
+    { id: "overview", label: "Overview" },
+    { id: "bio", label: "Bio & Links" },
+    { id: "publications", label: "Publications" },
+    { id: "achievements", label: "Achievements" },
+  ];
+  if (FACULTY_ROLES.includes(role)) tabs.push({ id: "faculty", label: "Faculty Profile" });
+  if (ALUMNI_ROLES.includes(role)) tabs.push({ id: "alumni", label: "Career" });
+  return tabs;
+}
 
 const inp = "w-full bg-primary border border-border rounded-lg px-3 py-2.5 text-light text-sm focus:outline-none focus:border-accent transition-colors";
 const labelCls = "block text-muted text-xs mb-1.5";
@@ -75,7 +83,6 @@ export default function MyProfile() {
   const [saving, setSaving] = useState(false);
   const [group, setGroup] = useState(null);
 
-  // Separate publications + achievements state (normalized tables)
   const [pubs, setPubs] = useState([]);
   const [achs, setAchs] = useState([]);
   const [newPub, setNewPub] = useState(null);
@@ -83,6 +90,21 @@ export default function MyProfile() {
   const [itemSaving, setItemSaving] = useState(false);
   const [doiInput, setDoiInput] = useState("");
   const [doiLoading, setDoiLoading] = useState(false);
+
+  // Faculty extension profile
+  const [facultyProfile, setFacultyProfile] = useState(null);
+  const [facultyForm, setFacultyForm] = useState({ department: "", designation: "", office: "", research_interests: "", joining_year: "" });
+  const [editingFaculty, setEditingFaculty] = useState(false);
+  const [savingFaculty, setSavingFaculty] = useState(false);
+
+  // Alumni extension profile
+  const [alumniProfile, setAlumniProfile] = useState(null);
+  const [alumniForm, setAlumniForm] = useState({ graduation_year: "", company: "", current_position: "" });
+  const [editingAlumni, setEditingAlumni] = useState(false);
+  const [savingAlumni, setSavingAlumni] = useState(false);
+
+  const isFaculty = FACULTY_ROLES.includes(user?.role);
+  const isAlumni = ALUMNI_ROLES.includes(user?.role);
 
   const makeForm = () => ({
     bio: user?.bio || "",
@@ -100,6 +122,32 @@ export default function MyProfile() {
     }
     publicationsApi.list(user.id).then((r) => setPubs(r.data)).catch(() => {});
     achievementsApi.list(user.id).then((r) => setAchs(r.data)).catch(() => {});
+    if (isFaculty) {
+      profileApi.getFacultyProfile(user.id)
+        .then((r) => {
+          setFacultyProfile(r.data);
+          setFacultyForm({
+            department: r.data.department || "",
+            designation: r.data.designation || "",
+            office: r.data.office || "",
+            research_interests: r.data.research_interests || "",
+            joining_year: r.data.joining_year || "",
+          });
+        })
+        .catch(() => {});
+    }
+    if (isAlumni) {
+      profileApi.getAlumniProfile(user.id)
+        .then((r) => {
+          setAlumniProfile(r.data);
+          setAlumniForm({
+            graduation_year: r.data.graduation_year || "",
+            company: r.data.company || "",
+            current_position: r.data.current_position || "",
+          });
+        })
+        .catch(() => {});
+    }
   }, [user]);
 
   async function handleSave() {
@@ -186,9 +234,45 @@ export default function MyProfile() {
     } catch { addToast("Failed to delete", "error"); }
   }
 
+  async function handleSaveFaculty(e) {
+    e.preventDefault();
+    setSavingFaculty(true);
+    try {
+      const payload = {};
+      Object.entries(facultyForm).forEach(([k, v]) => { payload[k] = v || null; });
+      const { data } = await profileApi.updateMyFacultyProfile(payload);
+      setFacultyProfile(data);
+      setEditingFaculty(false);
+      addToast("Faculty profile saved.", "success");
+    } catch {
+      addToast("Failed to save faculty profile.", "error");
+    } finally {
+      setSavingFaculty(false);
+    }
+  }
+
+  async function handleSaveAlumni(e) {
+    e.preventDefault();
+    setSavingAlumni(true);
+    try {
+      const payload = {};
+      Object.entries(alumniForm).forEach(([k, v]) => { payload[k] = v || null; });
+      const { data } = await profileApi.updateMyAlumniProfile(payload);
+      setAlumniProfile(data);
+      setEditingAlumni(false);
+      addToast("Career profile saved.", "success");
+    } catch {
+      addToast("Failed to save career profile.", "error");
+    } finally {
+      setSavingAlumni(false);
+    }
+  }
+
   const displaySkills = editing
     ? form.skills.split(",").map((s) => s.trim()).filter(Boolean)
     : (user?.skills || []);
+
+  const TABS = buildTabs(user?.role);
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -255,7 +339,7 @@ export default function MyProfile() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 bg-surface border border-border rounded-xl p-1">
+      <div className="flex flex-wrap gap-1 bg-surface border border-border rounded-xl p-1">
         {TABS.map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)}
             className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-all
@@ -450,6 +534,141 @@ export default function MyProfile() {
               </div>
             ))
           }
+        </div>
+      )}
+
+      {/* ── Faculty Profile ── */}
+      {tab === "faculty" && isFaculty && (
+        <div className="bg-surface border border-border rounded-xl p-6 space-y-5">
+          <div className="flex items-center justify-between">
+            <h3 className="font-heading font-semibold text-light flex items-center gap-2">
+              <Building2 size={16} className="text-accent" /> Faculty Details
+            </h3>
+            {!editingFaculty && (
+              <button onClick={() => setEditingFaculty(true)}
+                className="flex items-center gap-2 border border-border text-muted px-3 py-1.5 rounded-lg text-xs hover:border-accent/40 hover:text-light transition-colors">
+                <Edit2 size={12} /> Edit
+              </button>
+            )}
+          </div>
+          {editingFaculty ? (
+            <form onSubmit={handleSaveFaculty} className="space-y-4">
+              {[
+                { key: "department", label: "Department", placeholder: "e.g. Computer Science & Engineering" },
+                { key: "designation", label: "Designation", placeholder: "e.g. Professor, Associate Professor" },
+                { key: "office", label: "Office", placeholder: "e.g. Room 204, Block C" },
+                { key: "joining_year", label: "At IIIT-A Since (year)", placeholder: "e.g. 2005" },
+              ].map(({ key, label, placeholder }) => (
+                <div key={key}>
+                  <label className={labelCls}>{label}</label>
+                  <input value={facultyForm[key]} onChange={(e) => setFacultyForm((f) => ({ ...f, [key]: e.target.value }))}
+                    placeholder={placeholder} className={inp} />
+                </div>
+              ))}
+              <div>
+                <label className={labelCls}>Research Interests</label>
+                <textarea value={facultyForm.research_interests}
+                  onChange={(e) => setFacultyForm((f) => ({ ...f, research_interests: e.target.value }))}
+                  rows={3} placeholder="Robotics, Machine Learning, Computer Vision…"
+                  className={`${inp} resize-none`} />
+              </div>
+              <div className="flex gap-3 justify-end">
+                <button type="button" onClick={() => setEditingFaculty(false)}
+                  className="flex items-center gap-2 border border-border text-muted px-4 py-2 rounded-lg text-sm hover:text-light transition-colors">
+                  <X size={14} /> Cancel
+                </button>
+                <button type="submit" disabled={savingFaculty}
+                  className="flex items-center gap-2 bg-accent text-primary font-semibold px-4 py-2 rounded-lg text-sm hover:bg-accent/90 transition-colors shadow-teal-glow disabled:opacity-60">
+                  <Save size={14} /> {savingFaculty ? "Saving…" : "Save"}
+                </button>
+              </div>
+            </form>
+          ) : facultyProfile ? (
+            <div className="grid sm:grid-cols-2 gap-4">
+              {[
+                { label: "Department", value: facultyProfile.department },
+                { label: "Designation", value: facultyProfile.designation },
+                { label: "Office", value: facultyProfile.office },
+                { label: "At IIIT-A Since", value: facultyProfile.joining_year },
+              ].map(({ label, value }) => value && (
+                <div key={label}>
+                  <p className="text-muted text-xs mb-1">{label}</p>
+                  <p className="text-light text-sm">{value}</p>
+                </div>
+              ))}
+              {facultyProfile.research_interests && (
+                <div className="sm:col-span-2">
+                  <p className="text-muted text-xs mb-1">Research Interests</p>
+                  <p className="text-light text-sm leading-relaxed">{facultyProfile.research_interests}</p>
+                </div>
+              )}
+              {!facultyProfile.department && !facultyProfile.designation && !facultyProfile.research_interests && (
+                <p className="text-muted text-sm sm:col-span-2">No faculty details added yet. Click Edit to fill them in.</p>
+              )}
+            </div>
+          ) : (
+            <p className="text-muted text-sm">Click Edit to add your faculty details.</p>
+          )}
+        </div>
+      )}
+
+      {/* ── Alumni / Career ── */}
+      {tab === "alumni" && isAlumni && (
+        <div className="bg-surface border border-border rounded-xl p-6 space-y-5">
+          <div className="flex items-center justify-between">
+            <h3 className="font-heading font-semibold text-light flex items-center gap-2">
+              <GraduationCap size={16} className="text-accent" /> Career Details
+            </h3>
+            {!editingAlumni && (
+              <button onClick={() => setEditingAlumni(true)}
+                className="flex items-center gap-2 border border-border text-muted px-3 py-1.5 rounded-lg text-xs hover:border-accent/40 hover:text-light transition-colors">
+                <Edit2 size={12} /> Edit
+              </button>
+            )}
+          </div>
+          {editingAlumni ? (
+            <form onSubmit={handleSaveAlumni} className="space-y-4">
+              {[
+                { key: "graduation_year", label: "Graduation Year", placeholder: "e.g. 2022" },
+                { key: "company", label: "Organisation / Company", placeholder: "e.g. Google, IISc, Startup" },
+                { key: "current_position", label: "Current Role / Position", placeholder: "e.g. Software Engineer, PhD Researcher" },
+              ].map(({ key, label, placeholder }) => (
+                <div key={key}>
+                  <label className={labelCls}>{label}</label>
+                  <input value={alumniForm[key]} onChange={(e) => setAlumniForm((f) => ({ ...f, [key]: e.target.value }))}
+                    placeholder={placeholder} className={inp} />
+                </div>
+              ))}
+              <div className="flex gap-3 justify-end">
+                <button type="button" onClick={() => setEditingAlumni(false)}
+                  className="flex items-center gap-2 border border-border text-muted px-4 py-2 rounded-lg text-sm hover:text-light transition-colors">
+                  <X size={14} /> Cancel
+                </button>
+                <button type="submit" disabled={savingAlumni}
+                  className="flex items-center gap-2 bg-accent text-primary font-semibold px-4 py-2 rounded-lg text-sm hover:bg-accent/90 transition-colors shadow-teal-glow disabled:opacity-60">
+                  <Save size={14} /> {savingAlumni ? "Saving…" : "Save"}
+                </button>
+              </div>
+            </form>
+          ) : alumniProfile ? (
+            <div className="grid sm:grid-cols-3 gap-4">
+              {[
+                { label: "Graduation Year", value: alumniProfile.graduation_year },
+                { label: "Organisation", value: alumniProfile.company },
+                { label: "Current Role", value: alumniProfile.current_position },
+              ].map(({ label, value }) => value && (
+                <div key={label}>
+                  <p className="text-muted text-xs mb-1">{label}</p>
+                  <p className="text-light text-sm">{value}</p>
+                </div>
+              ))}
+              {!alumniProfile.graduation_year && !alumniProfile.company && !alumniProfile.current_position && (
+                <p className="text-muted text-sm sm:col-span-3">No career details added yet. Click Edit to fill them in.</p>
+              )}
+            </div>
+          ) : (
+            <p className="text-muted text-sm">Click Edit to add your career details.</p>
+          )}
         </div>
       )}
     </div>

@@ -21,35 +21,48 @@ const TABS = [
 
 function UserRow({ user, onUpdate }) {
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState({ role: user.role, is_active: user.is_active });
+  const [form, setForm] = useState({ role: user.role, is_active: user.is_active, position_title: user.position_title || "" });
   const addToast = useToast();
 
   const save = async () => {
     try {
-      await onUpdate(user.id, form);
+      const payload = { ...form, position_title: form.position_title || null };
+      await onUpdate(user.id, payload);
       setEditing(false);
     } catch { addToast("Update failed", "error"); }
   };
 
   return (
-    <div className="bg-primary border border-border rounded-xl p-4 flex items-center gap-4 flex-wrap">
+    <div className="bg-primary border border-border rounded-xl p-4 flex items-start gap-4 flex-wrap">
       <div className="flex-1 min-w-0">
         <p className="text-light font-medium text-sm">{user.name}</p>
         <p className="text-muted text-xs">{user.email}</p>
         {user.batch && <p className="text-muted text-xs">Batch {user.batch}</p>}
+        {!editing && user.position_title && (
+          <p className="text-accent text-xs mt-0.5">{user.position_title}</p>
+        )}
       </div>
       {editing ? (
-        <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex flex-col gap-2 min-w-[260px]">
           <select value={form.role} onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}
             className="bg-surface border border-border rounded-lg px-2 py-1.5 text-light text-xs focus:outline-none focus:border-accent">
             {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
-          <label className="flex items-center gap-1.5 text-muted text-xs cursor-pointer">
-            <input type="checkbox" checked={form.is_active} onChange={(e) => setForm((f) => ({ ...f, is_active: e.target.checked }))} className="accent-[#00C9A7]" />
-            Active
-          </label>
-          <button onClick={save} className="text-accent text-xs border border-accent/30 px-2 py-1.5 rounded-lg hover:bg-accent/10"><Save size={12} /></button>
-          <button onClick={() => setEditing(false)} className="text-muted text-xs border border-border px-2 py-1.5 rounded-lg hover:text-light"><X size={12} /></button>
+          <input
+            type="text"
+            placeholder="Position title (e.g. President, Events Lead)"
+            value={form.position_title}
+            onChange={(e) => setForm((f) => ({ ...f, position_title: e.target.value }))}
+            className="bg-surface border border-border rounded-lg px-2 py-1.5 text-light text-xs focus:outline-none focus:border-accent placeholder:text-muted/50"
+          />
+          <div className="flex items-center gap-3">
+            <label className="flex items-center gap-1.5 text-muted text-xs cursor-pointer">
+              <input type="checkbox" checked={form.is_active} onChange={(e) => setForm((f) => ({ ...f, is_active: e.target.checked }))} className="accent-[#00C9A7]" />
+              Active
+            </label>
+            <button onClick={save} className="text-accent text-xs border border-accent/30 px-2 py-1.5 rounded-lg hover:bg-accent/10"><Save size={12} /></button>
+            <button onClick={() => setEditing(false)} className="text-muted text-xs border border-border px-2 py-1.5 rounded-lg hover:text-light"><X size={12} /></button>
+          </div>
         </div>
       ) : (
         <div className="flex items-center gap-3">
@@ -69,7 +82,7 @@ function UsersTab() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
-  const [form, setForm] = useState({ name: "", email: "", password: "", role: "Student", batch: "", program: "" });
+  const [form, setForm] = useState({ name: "", email: "", password: "", role: "Student", batch: "", program: "", position_title: "" });
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
@@ -92,7 +105,7 @@ function UsersTab() {
       const res = await adminApi.createUser(form);
       setUsers((prev) => [res.data, ...prev]);
       setShowCreate(false);
-      setForm({ name: "", email: "", password: "", role: "Student", batch: "", program: "" });
+      setForm({ name: "", email: "", password: "", role: "Student", batch: "", program: "", position_title: "" });
       addToast("User created", "success");
     } catch (err) {
       addToast(err.response?.data?.detail || "Failed to create user", "error");
@@ -125,10 +138,12 @@ function UsersTab() {
             { key: "password", label: "Password", type: "password" },
             { key: "batch", label: "Batch (optional)", type: "text" },
             { key: "program", label: "Program (optional)", type: "text" },
-          ].map(({ key, label, type }) => (
+            { key: "position_title", label: "Position title (optional)", type: "text", placeholder: "e.g. President, Events Lead, Professor" },
+          ].map(({ key, label, type, placeholder }) => (
             <div key={key}>
               <label className="text-muted text-xs block mb-1">{label}</label>
-              <input type={type} value={form[key]} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+              <input type={type} value={form[key]} placeholder={placeholder}
+                onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
                 required={!label.includes("optional")} className={inp} />
             </div>
           ))}
@@ -265,7 +280,7 @@ export function AdminPanel() {
 
       {/* Tabs */}
       <div className="flex gap-1 bg-surface border border-border rounded-xl p-1">
-        {TABS.filter((t) => t.id !== "users" || !isCirHead).map((t) => (
+        {TABS.map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)}
             className={`flex items-center gap-2 flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-all
               ${tab === t.id ? "bg-accent/10 text-accent" : "text-muted hover:text-light"}`}>
@@ -274,7 +289,7 @@ export function AdminPanel() {
         ))}
       </div>
 
-      {tab === "users" && !isCirHead && <UsersTab />}
+      {tab === "users" && <UsersTab />}
       {tab === "content" && <ContentTab />}
     </div>
   );

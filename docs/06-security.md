@@ -6,15 +6,19 @@
 1. `POST /api/auth/login` (form-encoded, rate-limited 5/min)
 2. Backend verifies bcrypt hash — only for `auth_provider = 'local'` accounts; ERP accounts are rejected with an explanation message
 3. Issues a short-lived **access token** (JWT HS256, 15 min) in the response body
-4. Issues a long-lived **refresh token** (UUID, 30 days) as an HttpOnly `Strict-SameSite Secure` cookie scoped to `/api/auth`
+4. Issues a long-lived **refresh token** (UUID, 30 days) as an `httponly`, `samesite=strict` cookie scoped to `/api/auth`. The `secure` flag is controlled by `COOKIE_SECURE` (default `false` for HTTP dev, set `true` in production HTTPS).
 5. Frontend stores the access token in a module-level variable (not localStorage — inaccessible to XSS)
 
 ### Token refresh
-- On 401, the frontend dispatches `auth:expired`; `AuthContext` clears state
-- `POST /api/auth/refresh` reads the HttpOnly cookie, validates it, **rotates** (revokes old, issues new), returns a new access token
+- The Axios client sets `withCredentials: true` so the HttpOnly refresh-token cookie is sent on every same-origin request.
+- A response interceptor in `api.js` catches 401 responses. If the failing request is not itself a `/api/auth/refresh` call, the interceptor:
+  1. Calls `POST /api/auth/refresh` (sends the cookie automatically).
+  2. On success: updates the in-memory access token, drains a queue of concurrent failed requests (retrying them with the new token).
+  3. On failure: clears state and fires `auth:expired` — the app shows a "session expired" state.
+- `POST /api/auth/refresh` reads the HttpOnly cookie, validates it, **rotates** (revokes old token, issues new), returns a new access token and sets a new cookie.
 
 ### Logout
-`POST /api/auth/logout` revokes the refresh token row and clears the cookie.
+`POST /api/auth/logout` revokes the refresh token row and clears the cookie. The frontend calls this endpoint (fire-and-forget) before clearing local state — even if it fails the local session is cleared.
 
 ### Password reset flow (local accounts only)
 1. `POST /api/auth/forgot-password` — generates a 48-byte urlsafe token, stores its SHA-256 hash in `password_reset_tokens` with a 1-hour TTL, sends an email via SMTP
@@ -50,7 +54,7 @@ Eight roles, ordered by ascending privilege. A role has a **fixed permission set
 | NEWS_DELETE | — | — | — | — | — | ✓ | ✓ | ✓ |
 | GROUP_UPDATE | — | — | — | own | — | ✓ | ✓ | ✓ |
 | MEMBER_INVITE | — | — | — | own group | — | — | ✓ | ✓ |
-| MEMBER_REMOVE | — | — | — | — | — | — | ✓ | ✓ |
+| MEMBER_REMOVE | — | — | — | own group | — | — | ✓ | ✓ |
 | MEMBER_PROMOTE | — | — | — | — | — | — | ✓ | ✓ |
 | RESOURCE_UPLOAD | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | RESOURCE_DELETE | — | — | own | own | own | ✓ | ✓ | ✓ |
@@ -88,7 +92,7 @@ Implemented with `slowapi`. Disabled entirely when `RATE_LIMIT_ENABLED=false` (t
 
 Uploaded files (avatars, resources) are served through `GET /api/files/{path}` — a FastAPI route that requires a valid JWT before streaming the file. No unauthenticated direct file URLs.
 
-For MinIO/S3 deployments, download endpoints redirect to pre-signed URLs (time-limited, no persistent public URL).
+For MinIO/S3 deployments, `GET /api/resources/{id}/download` returns a JSON body `{url, filename, local: false}` containing a pre-signed URL (1-hour TTL). The frontend opens this URL directly in the browser — the pre-signed URL is self-authenticating and requires no Authorization header. The backend never issues a 302 redirect to avoid cross-origin XHR issues.
 
 ---
 
@@ -109,6 +113,8 @@ Every significant write action (member invite/remove, resource upload/delete, pr
 - [ ] Generate a strong `SECRET_KEY` (`python -c "import secrets; print(secrets.token_hex(32))"`)
 - [ ] Set strong `POSTGRES_PASSWORD` and `S3_SECRET_KEY`
 - [ ] Set `CORS_ORIGINS` to your production domain only
+- [ ] Set `FRONTEND_BASE_URL=https://robita.iiita.ac.in` (used in password-reset emails)
+- [ ] Set `COOKIE_SECURE=true` (requires HTTPS — ensures the refresh-token cookie is only sent over TLS)
 - [ ] Configure `SMTP_*` variables for transactional email
 - [ ] Confirm nginx TLS (`docker compose -f docker-compose.yml -f docker-compose.prod.yml up`)
 - [ ] Verify backup container is running and files appear in the backup volume

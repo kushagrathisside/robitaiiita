@@ -16,15 +16,15 @@ router = APIRouter(prefix="/api/news", tags=["news"])
 @router.get("", response_model=list[NewsOut])
 async def list_news(
     db: DB,
+    category: Annotated[str | None, Query()] = None,
     skip: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ):
-    result = await db.execute(
-        select(NewsArticle)
-        .order_by(NewsArticle.published_date.desc())
-        .offset(skip)
-        .limit(limit)
-    )
+    q = select(NewsArticle)
+    if category:
+        q = q.where(NewsArticle.category == category)
+    q = q.order_by(NewsArticle.published_date.desc()).offset(skip).limit(limit)
+    result = await db.execute(q)
     return result.scalars().all()
 
 

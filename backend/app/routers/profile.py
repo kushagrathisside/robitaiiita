@@ -147,8 +147,8 @@ async def get_faculty_profile(user_id: str, db: DB):
 
 @router.put("/me/faculty", response_model=FacultyProfileOut)
 async def upsert_my_faculty_profile(body: FacultyProfileUpdate, db: DB, current_user: ActiveUser):
-    if current_user.role != UserRole.faculty:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only Faculty users have a faculty profile")
+    if current_user.role not in (UserRole.faculty, UserRole.cir_head):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only Faculty and CIR Head users have a faculty profile")
     result = await db.execute(select(FacultyProfile).where(FacultyProfile.user_id == current_user.id))
     fp = result.scalar_one_or_none()
     if fp is None:

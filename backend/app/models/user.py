@@ -40,6 +40,10 @@ class User(Base):
     # When != 'local', change-password and forgot-password endpoints reject the request.
     auth_provider: Mapped[str] = mapped_column(String(16), default="local")
 
+    # Human-readable role/portfolio title set by Admin/CIR Head.
+    # Examples: "President", "Events & Academic Activities Lead", "Head of CIR".
+    position_title: Mapped[str | None] = mapped_column(String(128))
+
     # — Profile fields —
     bio: Mapped[str | None] = mapped_column(Text)
     avatar_path: Mapped[str | None] = mapped_column(String(512))

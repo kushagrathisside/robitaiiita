@@ -32,6 +32,7 @@ class MemberOut(BaseModel):
     research_group_id: str | None
     role_in_group: str          # 'lead' | 'member'
     system_role: str            # UserRole value
+    position_title: str | None = None
     joined_date: datetime | None
     avatar_path: str | None = None
 
@@ -59,6 +60,7 @@ async def _rows_to_members(rows) -> list[MemberOut]:
             research_group_id=r["research_group_id"],
             role_in_group=r["role_in_group"],
             system_role=r["system_role"],
+            position_title=r["position_title"],
             joined_date=r["joined_date"],
             avatar_path=r["avatar_path"],
         ))
@@ -78,6 +80,7 @@ def _member_select():
             User.program,
             User.batch,
             User.role.label("system_role"),
+            User.position_title,
             User.avatar_path,
         )
         .join(User, Member.user_id == User.id, isouter=True)
@@ -89,6 +92,7 @@ async def list_members(
     db: DB,
     research_group_id: Annotated[str | None, Query()] = None,
     batch: Annotated[str | None, Query()] = None,
+    role: Annotated[str | None, Query(description="Filter by system role (UserRole value)")] = None,
     skip: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ):
@@ -97,6 +101,8 @@ async def list_members(
         q = q.where(Member.research_group_id == research_group_id)
     if batch:
         q = q.where(User.batch == batch)
+    if role:
+        q = q.where(User.role == role)
     q = q.order_by(User.name).offset(skip).limit(limit)
     result = await db.execute(q)
     return await _rows_to_members(result.mappings().all())
@@ -173,6 +179,7 @@ async def remove_member(
     if not member:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Member not found")
 
+    assert_group_scope(current_user, member.research_group_id or "")
     group_id = member.research_group_id
     await log_action(
         db,

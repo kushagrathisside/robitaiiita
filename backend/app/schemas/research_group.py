@@ -9,6 +9,8 @@ class ResearchGroupOut(BaseModel):
     domain: str
     description: str
     supervisor: str
+    supervisor_id: str | None = None
+    lead_id: str | None = None
     lead_name: str | None = None
     lead_batch: str | None = None
     member_count: int

@@ -24,6 +24,7 @@ class UserCreate(BaseModel):
     batch: str | None = None
     program: str | None = None
     research_group_id: str | None = None
+    position_title: str | None = None
 
 
 @router.get("/users", response_model=list[UserOut])
@@ -64,6 +65,7 @@ async def create_user(
         batch=body.batch,
         program=body.program,
         research_group_id=body.research_group_id,
+        position_title=body.position_title,
         is_active=True,
     )
     db.add(user)
@@ -99,18 +101,22 @@ async def update_user(
     return user
 
 
+class ResetPasswordBody(BaseModel):
+    new_password: str = "changeme123"
+
+
 @router.post("/users/{user_id}/reset-password", status_code=status.HTTP_204_NO_CONTENT)
 async def admin_reset_password(
     user_id: str,
+    body: ResetPasswordBody,
     db: DB,
     current_user: Annotated[User, require(Permission.USER_MANAGE)],
-    new_password: str = "changeme123",
 ):
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     if not user:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
-    user.hashed_password = hash_password(new_password)
+    user.hashed_password = hash_password(body.new_password)
     await log_action(db, actor_id=current_user.id, actor_name=current_user.name,
                      action="admin.password_reset", target_type="user", target_id=user_id, detail={})
     await db.commit()

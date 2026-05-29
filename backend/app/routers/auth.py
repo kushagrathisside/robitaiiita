@@ -36,7 +36,8 @@ def _hash(token: str) -> str:
 
 def _set_refresh_cookie(response: Response, raw_token: str) -> None:
     response.set_cookie(
-        key=_COOKIE, value=raw_token, httponly=True, secure=True,
+        key=_COOKIE, value=raw_token, httponly=True,
+        secure=settings.cookie_secure,
         samesite="strict", max_age=_COOKIE_MAX_AGE, path="/api/auth",
     )
 
@@ -225,7 +226,7 @@ async def forgot_password(request: Request, body: ForgotPasswordRequest, db: DB)
     await db.commit()
 
     # Build reset URL — frontend handles /reset-password?token=<raw>
-    reset_url = f"http://localhost/reset-password?token={raw_token}"
+    reset_url = f"{settings.frontend_base_url}/reset-password?token={raw_token}"
     await send_password_reset(user.email, reset_url, user.name)
 
 

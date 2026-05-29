@@ -67,6 +67,7 @@ ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
         Permission.RESOURCE_DELETE,   # scope-checked (own)
         Permission.GROUP_UPDATE,      # scope-checked (own group)
         Permission.MEMBER_INVITE,     # scope-checked (own group)
+        Permission.MEMBER_REMOVE,     # scope-checked (own group)
         Permission.PROJECT_MANAGE,    # scope-checked (own group)
     ]),
 

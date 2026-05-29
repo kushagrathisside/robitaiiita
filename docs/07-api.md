@@ -23,14 +23,24 @@ OpenAPI JSON: `http://localhost:8000/api/openapi.json`
 
 ---
 
+## Public (no auth) `/api/public`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/mentors` | Public | All CIR Head + Faculty users with faculty profiles (department, designation, research interests). CIR Head first. |
+| GET | `/committee` | Public | All Management Committee users with position_title. President first, then portfolio leads. |
+| POST | `/contact` | Public | `{name, email, subject, message}`. Contact form submission — forwards to admin via SMTP if configured, silently succeeds otherwise. Returns 204. |
+
+---
+
 ## Members `/api/members`
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `` | Bearer | List members. Query: `research_group_id`, `batch`, `skip`, `limit`. Returns joined user data. |
+| GET | `` | Public | List members. Query: `research_group_id`, `batch`, `role`, `skip`, `limit`. Returns joined user data including `position_title`. |
 | GET | `/me` | Bearer | Current user's `UserOut`. |
-| POST | `/invite` | MEMBER_INVITE | `{email, research_group_id?}`. Scope-checked. |
-| DELETE | `/{id}` | MEMBER_REMOVE | Remove membership row. Adjusts member_count. |
+| POST | `/invite` | MEMBER_INVITE | `{email, research_group_id?}`. Scope-checked (RG Lead: own group only). |
+| DELETE | `/{id}` | MEMBER_REMOVE | Remove membership row. Adjusts member_count. Scope-checked (RG Lead: own group only; CIR Head/Admin: any group). |
 
 ---
 
@@ -38,13 +48,13 @@ OpenAPI JSON: `http://localhost:8000/api/openapi.json`
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/{user_id}` | Public | `PublicProfileOut` including publications + achievements. |
+| GET | `/{user_id}` | Public | `PublicProfileOut` including `position_title`, publications + achievements. |
 | PATCH | `/me` | Bearer | Update own bio, skills, links, name. `ProfileUpdate`. |
 | POST | `/me/avatar` | Bearer | Multipart. JPEG/PNG/WebP/GIF, max 5 MB. |
 | PATCH | `/{user_id}` | PROFILE_EDIT_ANY | Admin/CIR Head edit any profile. |
-| GET | `/{user_id}/faculty` | Public | `FacultyProfileOut` (404 if not Faculty). |
-| PUT | `/me/faculty` | Bearer (Faculty) | Upsert faculty extension fields. |
-| GET | `/{user_id}/alumni` | Public | `AlumniProfileOut` (404 if not Alumni). |
+| GET | `/{user_id}/faculty` | Public | `FacultyProfileOut` (404 if user has no faculty profile). |
+| PUT | `/me/faculty` | Bearer (Faculty or CIR Head) | Upsert faculty extension fields. |
+| GET | `/{user_id}/alumni` | Public | `AlumniProfileOut` (404 if user has no alumni profile). |
 | PUT | `/me/alumni` | Bearer (Alumni) | Upsert alumni extension fields. |
 
 ---
@@ -124,7 +134,7 @@ OpenAPI JSON: `http://localhost:8000/api/openapi.json`
 |---|---|---|---|
 | GET | `` | Bearer | `resource_type`, `semester`, `research_group_id`, `uploaded_by_id`, `search`, `skip`, `limit`. |
 | POST | `` | RESOURCE_UPLOAD | Multipart: `file` + form fields (`title`, `resource_type`, `description`, `semester`, `year`, `research_group_id`). |
-| GET | `/{id}/download` | Bearer | FileResponse (local) or 302 redirect to presigned URL (MinIO). |
+| GET | `/{id}/download` | Bearer | Returns `DownloadInfo` JSON `{url, filename, local}`. `local=true` → url is `/api/files/…` (fetch via Axios with auth header). `local=false` → url is a presigned S3 URL (open directly in browser). Never issues a 302 redirect. |
 | DELETE | `/{id}` | RESOURCE_DELETE | Owner or elevated. |
 
 ---
@@ -172,14 +182,14 @@ OpenAPI JSON: `http://localhost:8000/api/openapi.json`
 
 ## Admin `/api/admin`
 
-All routes require `USER_MANAGE` permission (Admin only).
+All routes require `USER_MANAGE` permission (Admin or CIR Head).
 
 | Method | Path | Description |
 |---|---|---|
 | GET | `/users` | List users. `?role=`, `?is_active=`, `skip`, `limit`. |
-| POST | `/users` | Create user. `{name, email, password, role, batch?, program?, research_group_id?}`. |
-| PATCH | `/users/{id}` | Update role, is_active, name, batch, program, research_group_id. |
-| POST | `/users/{id}/reset-password` | `?new_password=`. Force password reset (admin tool). |
+| POST | `/users` | Create user. `{name, email, password, role, batch?, program?, research_group_id?, position_title?}`. |
+| PATCH | `/users/{id}` | Update role, is_active, name, batch, program, research_group_id, position_title. |
+| POST | `/users/{id}/reset-password` | Body `{new_password}`. Force password reset (not a query param — never logged in access logs). |
 
 ---
 
@@ -196,7 +206,7 @@ All routes require `USER_MANAGE` permission (Admin only).
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/api/files/{path}` | Bearer | Auth-gated file serving (local storage only). MinIO deployments use presigned redirects instead. |
+| GET | `/api/files/{path}` | Bearer | Auth-gated file serving (local storage only). MinIO deployments use presigned URLs via the download endpoint instead. |
 
 ---
 
@@ -219,6 +229,17 @@ All routes require `USER_MANAGE` permission (Admin only).
 ```
 
 **`PublicProfileOut`** — includes `publications: [...]` and `achievements: [...]` arrays.
+
+**`DownloadInfo`**
+```json
+{
+  "url": "/api/files/resources/abc.pdf",
+  "filename": "Lecture Notes.pdf",
+  "local": true
+}
+```
+`local: true` — fetch via Axios (sends the Bearer header, then create a blob URL).  
+`local: false` — S3 presigned URL; open directly (`<a href=url download=filename>`), no auth header needed.
 
 **`MemberOut`** — includes `role_in_group` ("lead"/"member"), `system_role`, `avatar_path` from JOIN.
 

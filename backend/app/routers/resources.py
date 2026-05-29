@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Query, status
-from fastapi.responses import RedirectResponse, FileResponse
+from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.config import settings
@@ -87,21 +87,27 @@ async def upload_resource(
     return resource
 
 
-@router.get("/{resource_id}/download")
+class DownloadInfo(BaseModel):
+    url: str
+    filename: str
+    local: bool
+
+
+@router.get("/{resource_id}/download", response_model=DownloadInfo)
 async def download_resource(resource_id: str, db: DB, _: ActiveUser):
     result = await db.execute(select(Resource).where(Resource.id == resource_id))
     resource = result.scalar_one_or_none()
     if not resource:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Resource not found")
 
+    filename = f"{resource.title}.{resource.file_type}"
     if isinstance(storage, LocalStorage):
         full = storage.full_path(resource.file_path)
         if not full.exists():
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="File not found on disk")
-        return FileResponse(str(full), filename=f"{resource.title}.{resource.file_type}")
+        return DownloadInfo(url=f"/api/files/{resource.file_path}", filename=filename, local=True)
     else:
-        url = storage.url(resource.file_path)
-        return RedirectResponse(url, status_code=302)
+        return DownloadInfo(url=storage.url(resource.file_path), filename=filename, local=False)
 
 
 @router.delete("/{resource_id}", status_code=status.HTTP_204_NO_CONTENT)

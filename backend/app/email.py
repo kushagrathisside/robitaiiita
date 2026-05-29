@@ -92,6 +92,20 @@ async def send_password_reset(to: str, reset_url: str, username: str) -> None:
     await send_email(to, "Reset your Robita password", html, text)
 
 
+async def send_contact_message(sender_name: str, sender_email: str, subject: str, message: str) -> None:
+    admin_to = settings.smtp_from  # reply goes to the From address (admin)
+    html = _base_html(f"Contact form: {subject}", f"""
+        <p><strong>From:</strong> {sender_name} &lt;{sender_email}&gt;</p>
+        <p><strong>Subject:</strong> {subject}</p>
+        <hr style="border-color:#1F2937;">
+        <p style="white-space:pre-wrap;">{message}</p>
+        <hr style="border-color:#1F2937;">
+        <p style="color:#6B7280;font-size:12px;">Reply directly to {sender_email}.</p>
+    """)
+    text = f"From: {sender_name} <{sender_email}>\nSubject: {subject}\n\n{message}"
+    await send_email(admin_to, f"[Robita Contact] {subject}", html, text)
+
+
 async def send_invite_notification(to: str, group_name: str, inviter_name: str, portal_url: str) -> None:
     html = _base_html(f"You've been added to {group_name}", f"""
         <p>Hi,</p>

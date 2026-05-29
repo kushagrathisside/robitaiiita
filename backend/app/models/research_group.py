@@ -14,6 +14,7 @@ class ResearchGroup(Base):
     domain: Mapped[str] = mapped_column(String(128))
     description: Mapped[str] = mapped_column(Text)
     supervisor: Mapped[str] = mapped_column(String(128))
+    supervisor_id: Mapped[str | None] = mapped_column(String(36))   # FK to users.id (no DB constraint)
     lead_id: Mapped[str | None] = mapped_column(String(36))
     lead_name: Mapped[str | None] = mapped_column(String(128))
     lead_batch: Mapped[str | None] = mapped_column(String(10))
