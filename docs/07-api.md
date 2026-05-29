@@ -4,434 +4,231 @@ Base URL: `/api`
 Interactive docs: `http://localhost:8000/api/docs` (Swagger UI)  
 OpenAPI JSON: `http://localhost:8000/api/openapi.json`
 
-Auth convention: `Authorization: Bearer <access_token>` header for protected routes.
+**Authentication:** `Authorization: Bearer <access_token>` on all portal endpoints.  
+**Errors:** `{"detail": "..."}` with appropriate HTTP status code.
+
+---
+
+## Auth `/api/auth`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| POST | `/login` | Public | Form-encoded `username` + `password`. Returns `{access_token}`, sets refresh cookie. Rate-limited 5/min. |
+| POST | `/refresh` | Cookie | Rotate refresh token, return new access token. |
+| POST | `/logout` | Cookie | Revoke refresh token. |
+| GET | `/me` | Bearer | Current user (`UserOut`). |
+| POST | `/change-password` | Bearer | `{current_password, new_password}`. Local accounts only. Revokes all other sessions. |
+| POST | `/forgot-password` | Public | `{email}`. Rate-limited 3/min. Always returns 204 (prevents enumeration). |
+| POST | `/reset-password` | Public | `{token, new_password}`. Verifies token, updates hash, revokes all sessions. |
+
+---
+
+## Members `/api/members`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `` | Bearer | List members. Query: `research_group_id`, `batch`, `skip`, `limit`. Returns joined user data. |
+| GET | `/me` | Bearer | Current user's `UserOut`. |
+| POST | `/invite` | MEMBER_INVITE | `{email, research_group_id?}`. Scope-checked. |
+| DELETE | `/{id}` | MEMBER_REMOVE | Remove membership row. Adjusts member_count. |
+
+---
+
+## Profile `/api/profile`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/{user_id}` | Public | `PublicProfileOut` including publications + achievements. |
+| PATCH | `/me` | Bearer | Update own bio, skills, links, name. `ProfileUpdate`. |
+| POST | `/me/avatar` | Bearer | Multipart. JPEG/PNG/WebP/GIF, max 5 MB. |
+| PATCH | `/{user_id}` | PROFILE_EDIT_ANY | Admin/CIR Head edit any profile. |
+| GET | `/{user_id}/faculty` | Public | `FacultyProfileOut` (404 if not Faculty). |
+| PUT | `/me/faculty` | Bearer (Faculty) | Upsert faculty extension fields. |
+| GET | `/{user_id}/alumni` | Public | `AlumniProfileOut` (404 if not Alumni). |
+| PUT | `/me/alumni` | Bearer (Alumni) | Upsert alumni extension fields. |
+
+---
+
+## Publications `/api/publications`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `` | Public | `?user_id=<id>`. List publications for a user. |
+| GET | `/import-doi` | Bearer | `?doi=<doi>`. CrossRef lookup — returns pre-filled `PublicationCreate` (not saved). |
+| POST | `` | Bearer | Create publication for self. |
+| PATCH | `/{id}` | Bearer | Owner or elevated. |
+| DELETE | `/{id}` | Bearer | Owner or elevated. |
+
+---
+
+## Achievements `/api/achievements`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `` | Public | `?user_id=<id>`. |
+| POST | `` | Bearer | Create for self. |
+| PATCH | `/{id}` | Bearer | Owner or elevated. |
+| DELETE | `/{id}` | Bearer | Owner or elevated. |
+
+---
+
+## Research Groups `/api/research-groups`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `` | Public | All groups ordered by name. |
+| GET | `/{id}` | Public | Single group. |
+| PATCH | `/{id}` | GROUP_UPDATE | Update description, domain, tags, supervisor, status. Scope-checked. |
+
+---
+
+## Projects `/api/projects`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `` | Bearer | `?research_group_id=<id>`. |
+| POST | `` | PROJECT_MANAGE | `{name, description, status, research_group_id?}`. Scope-checked. |
+| PATCH | `/{id}` | PROJECT_MANAGE | Scope-checked. |
+| DELETE | `/{id}` | PROJECT_MANAGE | Scope-checked. |
+| POST | `/{id}/members/{user_id}` | PROJECT_MANAGE | Add member to project. |
+| DELETE | `/{id}/members/{user_id}` | PROJECT_MANAGE | Remove member from project. |
+
+---
+
+## Group Updates `/api/group-updates`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `` | Bearer | `?research_group_id=<id>`. Ordered newest first. |
+| POST | `` | GROUP_UPDATE | `{month: "YYYY-MM", summary, ...}`. Unique per (group, month). |
+| PATCH | `/{id}` | GROUP_UPDATE | Edit existing update. Scope-checked. |
+
+---
+
+## Notices `/api/notices`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `` | NOTICE_READ | `skip`, `limit`. Returns `is_read` per notice for current user. Pinned first. |
+| POST | `` | NOTICE_CREATE | `{title, body, category, pinned}`. |
+| PATCH | `/{id}` | NOTICE_UPDATE | Owner or elevated. |
+| DELETE | `/{id}` | NOTICE_DELETE | |
+| POST | `/{id}/read` | Bearer | Mark notice read. |
+| DELETE | `/{id}/read` | Bearer | Mark notice unread. |
+
+---
+
+## Resources `/api/resources`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `` | Bearer | `resource_type`, `semester`, `research_group_id`, `uploaded_by_id`, `search`, `skip`, `limit`. |
+| POST | `` | RESOURCE_UPLOAD | Multipart: `file` + form fields (`title`, `resource_type`, `description`, `semester`, `year`, `research_group_id`). |
+| GET | `/{id}/download` | Bearer | FileResponse (local) or 302 redirect to presigned URL (MinIO). |
+| DELETE | `/{id}` | RESOURCE_DELETE | Owner or elevated. |
+
+---
+
+## News `/api/news`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `` | Public | `skip`, `limit`, `category`. |
+| GET | `/{id}` | Public | Single article. |
+| POST | `` | NEWS_CREATE | `{title, excerpt, body, author, category, published_date}`. |
+| PATCH | `/{id}` | NEWS_UPDATE | Owner or elevated. |
+| DELETE | `/{id}` | NEWS_DELETE | |
+
+---
+
+## Events `/api/events`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `` | Bearer | `upcoming_only` (default true), `limit`. Ordered by date asc. |
+| POST | `` | NOTICE_CREATE (MC+) | `{title, event_type, event_date, end_date?, description?, location?}`. |
+| PATCH | `/{id}` | NOTICE_CREATE | Update event. |
+| DELETE | `/{id}` | NOTICE_DELETE | |
+
+---
+
+## Page Content `/api/page-content`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `` | Public | `?section=home` (optional). All content blocks or filtered by section. |
+| GET | `/{slug}` | Public | Single block e.g. `home.hero.heading`. |
+| PATCH | `/{slug}` | CONTENT_EDIT | CIR Head or Admin. `{title?, body?}`. |
+
+---
+
+## Search `/api/search`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `` | Bearer | `?q=<term>&types=member,resource,notice,news&limit=20`. Returns `[{type, id, title, subtitle, url}]`. Uses `websearch_to_tsquery` inline (no stored tsvector required). |
+
+---
+
+## Admin `/api/admin`
+
+All routes require `USER_MANAGE` permission (Admin only).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/users` | List users. `?role=`, `?is_active=`, `skip`, `limit`. |
+| POST | `/users` | Create user. `{name, email, password, role, batch?, program?, research_group_id?}`. |
+| PATCH | `/users/{id}` | Update role, is_active, name, batch, program, research_group_id. |
+| POST | `/users/{id}/reset-password` | `?new_password=`. Force password reset (admin tool). |
 
 ---
 
 ## Health
 
-### `GET /health`
-Returns `{"status": "ok"}`. Always 200.
-
-### `GET /health/db`
-Tests DB connectivity and returns connection pool stats.
-
-```json
-{
-  "status": "ok",
-  "pool_size": 10,
-  "checked_in": 10,
-  "checked_out": 0,
-  "overflow": 0
-}
-```
+| Method | Path | Description |
+|---|---|---|
+| GET | `/health` | `{"status": "ok"}` |
+| GET | `/health/db` | DB connectivity + connection pool stats |
 
 ---
 
-## Auth — `/api/auth`
+## Files
 
-### `POST /api/auth/login`
-Rate-limited: 5/minute per IP.
-
-**Request**: `application/x-www-form-urlencoded`
-```
-username=admin@robita.iiita.ac.in&password=<password>
-```
-
-**Response 200**:
-```json
-{ "access_token": "eyJ...", "token_type": "bearer" }
-```
-Also sets `refresh_token` HttpOnly cookie.
-
-**Errors**: `401` (bad credentials), `429` (rate limited)
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/api/files/{path}` | Bearer | Auth-gated file serving (local storage only). MinIO deployments use presigned redirects instead. |
 
 ---
 
-### `POST /api/auth/refresh`
-Uses `refresh_token` cookie. No body needed.
+## Response Schemas (key types)
 
-**Response 200**: Same as login. Issues new cookie (rotation).
-
-**Errors**: `401` (missing/expired/revoked token)
-
----
-
-### `POST /api/auth/logout`
-Uses `refresh_token` cookie. No body needed.
-
-**Response 204**. Clears cookie, marks token revoked.
-
----
-
-### `GET /api/auth/me`
-Requires Bearer token.
-
-**Response 200**:
+**`UserOut`**
 ```json
 {
   "id": "u001",
   "name": "Kushagra Srivastava",
   "email": "kushagra@iiita.ac.in",
   "role": "Research Group Lead",
+  "auth_provider": "local",
   "batch": "2023",
   "program": "M.Tech Robotics and Machine Intelligence",
-  "research_group_id": "rg003",
+  "research_group_id": "rg001",
   "is_active": true,
   "joined_date": "2023-08-01T00:00:00Z"
 }
 ```
 
----
+**`PublicProfileOut`** — includes `publications: [...]` and `achievements: [...]` arrays.
 
-## Research Groups — `/api/research-groups`
+**`MemberOut`** — includes `role_in_group` ("lead"/"member"), `system_role`, `avatar_path` from JOIN.
 
-### `GET /api/research-groups`
-Public. Returns all groups ordered by name.
-
-**Response 200**: Array of group objects.
-```json
-[
-  {
-    "id": "rg001",
-    "name": "Computer Vision & Perception",
-    "short_name": "CVP",
-    "domain": "Computer Vision",
-    "description": "...",
-    "supervisor": "Prof. Name",
-    "lead_id": "u002",
-    "lead_name": "...",
-    "member_count": 6,
-    "tags": ["vision", "deep-learning"],
-    "status": "active",
-    "formed": "2020"
-  }
-]
-```
-
----
-
-### `GET /api/research-groups/{id}`
-Public. **Errors**: `404` if not found.
-
----
-
-## Members — `/api/members`
-
-### `GET /api/members`
-Public.
-
-**Query params**:
-- `research_group_id` — filter by group
-- `batch` — filter by batch year
-- `skip` (default 0), `limit` (default 50, max 200)
-
-**Response 200**: Array of member objects.
-```json
-[
-  {
-    "id": "m001",
-    "user_id": "u001",
-    "name": "Kushagra Srivastava",
-    "email": "kushagra@iiita.ac.in",
-    "program": "M.Tech RMI",
-    "batch": "2023",
-    "research_group_id": "rg003",
-    "role": "Research Group Lead",
-    "joined_date": "2023-08-01T00:00:00Z"
-  }
-]
-```
-
----
-
-### `GET /api/members/me`
-Requires Bearer. Same as `/api/auth/me`.
-
----
-
-### `POST /api/members/invite`
-Requires Bearer + `MEMBER_INVITE` permission.
-
-**Body**:
+**`SearchResult`**
 ```json
 {
-  "email": "student@iiita.ac.in",
-  "research_group_id": "rg001"   // optional; defaults to caller's group
-}
-```
-
-**Response 201**: Created member object.
-
-**Errors**: `400` (no group), `403` (wrong group for RG lead), `404` (email not found), `409` (already a member), `422` (invalid email)
-
----
-
-### `DELETE /api/members/{id}`
-Requires Bearer + `MEMBER_REMOVE` (president or admin only).
-
-**Response 204**.
-
-**Errors**: `403`, `404`
-
----
-
-## Notices — `/api/notices`
-
-### `GET /api/notices`
-Requires Bearer (any authenticated role with `NOTICE_READ`). Pinned notices always appear first.
-
-**Query params**: `skip` (default 0), `limit` (default 50, max 200)
-
-**Response 200**:
-```json
-[
-  {
-    "id": "n001",
-    "title": "Seminar Next Week",
-    "body": "...",
-    "posted_by": "Admin",
-    "posted_by_id": "u000",
-    "posted_by_role": "Admin",
-    "category": "academic",
-    "pinned": true,
-    "created_at": "2026-05-01T10:00:00Z",
-    "updated_at": "2026-05-01T10:00:00Z"
-  }
-]
-```
-
----
-
-### `POST /api/notices`
-Requires `NOTICE_CREATE` (MC, mod, pres, admin).
-
-**Body**:
-```json
-{
-  "title": "Meeting Tomorrow",
-  "body": "Please attend...",
-  "category": "meeting",
-  "pinned": false
-}
-```
-**Response 201**.
-
----
-
-### `PATCH /api/notices/{id}`
-Requires `NOTICE_UPDATE`. MC can only edit their own; mod/pres/admin can edit any.
-
-**Body**: Same shape as create (all fields). **Response 200** updated notice.
-
-**Errors**: `403`, `404`
-
----
-
-### `DELETE /api/notices/{id}`
-Requires `NOTICE_DELETE` (mod, pres, admin). **Response 204**.
-
----
-
-### `POST /api/notices/{id}/read`
-Requires Bearer. No-op stub — marks a notice as read (client-side only for now). **Response 204**.
-
----
-
-## Resources — `/api/resources`
-
-### `GET /api/resources`
-Requires Bearer.
-
-**Query params**:
-- `resource_type` — lecture, paper, lab, other
-- `semester` — e.g. "Odd 2025"
-- `research_group_id`
-- `skip`, `limit`
-
-**Response 200**: Array of resource objects.
-```json
-[
-  {
-    "id": "r001",
-    "title": "Lecture 1 Notes",
-    "description": "...",
-    "resource_type": "lecture",
-    "file_type": "pdf",
-    "file_path": "resources/r001.pdf",
-    "file_size_bytes": 204800,
-    "semester": "Odd 2025",
-    "year": "2025",
-    "uploaded_by_id": "u001",
-    "uploaded_by_name": "Kushagra Srivastava",
-    "research_group_id": "rg003",
-    "created_at": "2026-01-15T09:00:00Z"
-  }
-]
-```
-
----
-
-### `POST /api/resources`
-Requires `RESOURCE_UPLOAD` (RG lead, MC, mod, pres, admin). Multipart form data.
-
-**Fields**:
-- `file` (required, binary)
-- `title` (required)
-- `resource_type` (default "other")
-- `description`, `semester`, `year`, `research_group_id` (optional)
-
-Max file size: `MAX_UPLOAD_MB` (default 50 MB).
-
-**Response 201**. **Errors**: `413` (too large)
-
----
-
-### `GET /api/resources/{id}/download`
-Requires Bearer.
-- Local storage: returns the file directly as `FileResponse`
-- S3/MinIO: returns `302` redirect to a 1-hour presigned URL
-
-**Errors**: `404`
-
----
-
-### `DELETE /api/resources/{id}`
-Requires `RESOURCE_DELETE`. Owner or elevated role.
-
-**Response 204**. **Errors**: `403`, `404`
-
----
-
-## News — `/api/news`
-
-### `GET /api/news`
-Public. Newest first.
-
-**Query params**: `skip`, `limit`
-
-**Response 200**:
-```json
-[
-  {
-    "id": "a001",
-    "title": "CIR wins national robotics championship",
-    "excerpt": "Short summary...",
-    "body": "Full article...",
-    "author": "Admin",
-    "category": "achievement",
-    "published_date": "2026-04-20",
-    "created_at": "...",
-    "updated_at": "..."
-  }
-]
-```
-
----
-
-### `GET /api/news/{id}`
-Public. **Errors**: `404`
-
----
-
-### `POST /api/news`
-Requires `NEWS_CREATE` (MC, mod, pres, admin).
-
-**Body**:
-```json
-{
-  "title": "...",
-  "excerpt": "...",
-  "body": "...",
-  "author": "...",
-  "category": "...",
-  "published_date": "2026-05-28"
-}
-```
-**Response 201**.
-
----
-
-### `PATCH /api/news/{id}`
-Requires `NEWS_UPDATE`. **Response 200**. **Errors**: `403`, `404`
-
----
-
-### `DELETE /api/news/{id}`
-Requires `NEWS_DELETE` (mod, pres, admin). **Response 204**. **Errors**: `403`, `404`
-
----
-
-## Profile — `/api/profile`
-
-### `GET /api/profile/{user_id}`
-Public. Returns non-sensitive fields only (no email).
-
-**Response 200**:
-```json
-{
+  "type": "member",
   "id": "u001",
-  "name": "Kushagra Srivastava",
-  "role": "Research Group Lead",
-  "batch": "2023",
-  "program": "M.Tech Robotics and Machine Intelligence",
-  "research_group_id": "rg003",
-  "joined_date": "2023-08-01T00:00:00Z",
-  "bio": "...",
-  "avatar_path": "avatars/u001.jpg",
-  "skills": ["Python", "ROS2"],
-  "github_url": "...",
-  "linkedin_url": "...",
-  "portfolio_url": "...",
-  "publications": [],
-  "achievements": []
+  "title": "Kushagra Srivastava",
+  "subtitle": "Research Group Lead · Batch 2023",
+  "url": "/members/students/u001"
 }
 ```
-
----
-
-### `PATCH /api/profile/me`
-Requires Bearer. Partial update (only provided fields change).
-
-**Body** (all optional):
-```json
-{
-  "name": "...",
-  "bio": "...",              // max 600 chars
-  "skills": ["Python"],
-  "github_url": "...",
-  "linkedin_url": "...",
-  "portfolio_url": "...",
-  "publications": [{ "title": "...", "venue": "...", "year": "2025", "url": "...", "authors": "..." }],
-  "achievements": [{ "title": "...", "date": "2025-01", "description": "..." }]
-}
-```
-
-**Response 200** updated profile. Name changes are synced to `members.name`.
-
----
-
-### `POST /api/profile/me/avatar`
-Requires Bearer. Multipart form.
-
-**Field**: `file` — JPEG, PNG, WebP, or GIF. Max 5 MB.
-
-**Response 200** updated profile. Old avatar deleted from storage.
-
----
-
-### `PATCH /api/profile/{user_id}`
-Requires `PROFILE_EDIT_ANY` (admin only). Same body as `/profile/me`. Audit-logged.
-
-**Response 200**. **Errors**: `403`, `404`
-
----
-
-## Files — `/api/files`
-
-### `GET /api/files/{path}`
-Requires Bearer. Only active in local storage mode. Returns the file directly.
-
-Path traversal protection: any path escaping the upload root returns `400`.
-
-**Errors**: `400` (traversal), `404` (not found), `404` (not local storage)

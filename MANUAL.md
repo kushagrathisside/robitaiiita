@@ -1,6 +1,6 @@
 # Robita CIR — Operations Manual
 
-> Personal reference for Kushagra. Last updated: 2026-05-28.
+> Personal reference for Kushagra. Last updated: 2026-05-29.
 
 ---
 
@@ -29,10 +29,10 @@ cp .env.example .env
 # Edit .env — change POSTGRES_PASSWORD, SECRET_KEY, S3_SECRET_KEY at minimum
 # SECRET_KEY: python -c "import secrets; print(secrets.token_hex(32))"
 
-# 2. Start all services (DB + MinIO + backend + frontend)
+# 2. Start all 7 services (DB + MinIO + Redis + backend + worker + frontend + backup)
 docker compose up --build
 
-# 3. Run migrations
+# 3. Run all 4 migrations
 docker compose exec backend alembic upgrade head
 
 # 4. Seed the database
@@ -43,6 +43,18 @@ The app is then at:
 - Frontend: http://localhost
 - API docs: http://localhost:8000/api/docs
 - MinIO console: http://localhost:9001 (user: minioadmin / minioadmin by default)
+
+Services summary:
+
+| Service | Purpose |
+|---|---|
+| `db` | PostgreSQL 16 — port 5433 on host |
+| `minio` | Object storage — port 9000 (API), 9001 (console) |
+| `redis` | arq job queue broker (internal only) |
+| `backend` | FastAPI — port 8000 |
+| `worker` | arq background job worker (no public port) |
+| `frontend` | React + nginx — port 80 |
+| `backup` | Daily pg_dump cron, 30-day retention (no public port) |
 
 > **WSL2 note**: The Docker containers cannot reach PyPI or npm due to WSL2/Docker Desktop VM DNS isolation.
 > Python packages are installed from pre-downloaded wheels in `backend/wheels/` — no internet needed for the backend build.
@@ -63,8 +75,8 @@ docker compose down -v     # stop AND wipe all data (full reset)
 ### Backend-only hot reload (faster dev cycle)
 
 ```bash
-# Stop the backend container, run locally against the dockerized DB + MinIO
-docker compose up db minio -d
+# Stop the backend container, run locally against the dockerized DB + MinIO + Redis
+docker compose up db minio redis -d
 
 cd backend
 pip install --no-index --find-links=./wheels -r requirements.txt
@@ -239,22 +251,40 @@ Returns pool stats: `pool_size`, `checked_in`, `checked_out`, `overflow`.
 
 | Role | Can do |
 |---|---|
-| **Student** | View notices |
-| **Research Group Lead** | Everything above + upload/delete own resources, update own group info, invite members to own group |
-| **Management Committee** | Everything above + create/edit own notices, create/edit own news articles, upload/delete own resources |
-| **Moderator** | Everything above + edit/delete *any* notice or news, manage resources for all groups |
-| **President** | Everything above + invite/remove members in *any* group |
-| **Admin** | Everything — including editing any user's profile (`PROFILE_EDIT_ANY`) |
+| **Alumni** | Log in, edit own profile (bio, publications, skills) |
+| **Student** | Above + read notices |
+| **Faculty** | Above + upload resources, post news |
+| **Research Group Lead** | Above + update own group, invite members, manage projects |
+| **Management Committee** | Above + create/edit own notices, news articles |
+| **Moderator** | Above + edit/delete *any* notice or news, manage all resources |
+| **CIR Head** | Above + invite/remove members in *any* group, edit profiles, edit CMS page content |
+| **Admin** | Everything + user creation/management |
 
-### Change a user's role (via psql)
+> **Note**: "President" was renamed to "CIR Head" in migration 0003.
 
+### Change a user's role (Admin panel or psql)
+
+Via the portal: Log in as Admin → `/portal/admin` → find user → edit role.
+
+Via psql:
 ```sql
 UPDATE users
 SET role = 'Research Group Lead'
 WHERE email = 'someone@iiita.ac.in';
 ```
 
-Valid role strings: `Student`, `Research Group Lead`, `Management Committee`, `President`, `Moderator`, `Admin`
+Valid role strings: `Student`, `Alumni`, `Faculty`, `Research Group Lead`, `Management Committee`, `Moderator`, `CIR Head`, `Admin`
+
+### Create a user (Admin panel or psql)
+
+Via portal: Admin Panel → "Create User".
+
+Via psql (use for initial bootstrap only):
+```sql
+INSERT INTO users (id, name, email, hashed_password, role, is_active, auth_provider)
+VALUES (gen_random_uuid()::text, 'New User', 'user@iiita.ac.in',
+        '$2b$12$...bcrypt_hash...', 'Student', true, 'local');
+```
 
 ### Deactivate a user
 
@@ -301,22 +331,40 @@ SELECT * FROM audit_log WHERE action IN ('member.invite', 'member.remove');
 
 ### Add a new user
 
-Edit `backend/seed.py` and add the user to the users list, then:
+Preferred: Admin Panel (`/portal/admin`) → "Create User".
+
+Or via the Admin API:
+```bash
+# Get an admin token first, then:
+curl -X POST http://localhost:8000/api/admin/users \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"New User","email":"user@iiita.ac.in","password":"initialpass","role":"Student"}'
+```
+
+### Email / password reset
+
+If a user forgets their password:
+- If `SMTP_HOST` is configured: user clicks "Forgot password?" on the login screen.
+- If SMTP is not configured: as admin, use Admin Panel → user → "Reset Password" to set a temporary password.
+
+To test password reset emails in dev (SMTP unconfigured), the reset token is printed to the backend log:
+```bash
+docker compose logs backend | grep "would send"
+```
+
+### Background worker check
 
 ```bash
-docker compose exec backend python seed.py
-```
+# Verify worker is connected to Redis and processing jobs
+docker compose logs worker --tail=50
 
-Or directly via psql (hash the password first):
-
-```python
-# Get the bcrypt hash
-python3 -c "import bcrypt; print(bcrypt.hashpw(b'newpassword', bcrypt.gensalt()).decode())"
-```
-
-```sql
-INSERT INTO users (id, name, email, hashed_password, role, is_active)
-VALUES (gen_random_uuid(), 'New User', 'newuser@iiita.ac.in', '<hash>', 'Student', true);
+# Manually trigger token cleanup (dev only)
+docker compose exec worker python -c "
+import asyncio
+from app.jobs import cleanup_expired_tokens_job
+asyncio.run(cleanup_expired_tokens_job({}))
+"
 ```
 
 ---
@@ -439,17 +487,38 @@ All list endpoints accept `?skip=0&limit=50` (max `limit=200`).
 | `POST` | `/api/notices` | MC/Mod/Pres/Admin | Create notice |
 | `PATCH` | `/api/notices/{id}` | MC (own) / Mod+ | Update notice |
 | `DELETE` | `/api/notices/{id}` | Mod/Pres/Admin | Delete notice |
-| `POST` | `/api/notices/{id}/read` | Bearer | Mark notice read (no-op stub) |
+| `POST` | `/api/notices/{id}/read` | Bearer | Mark notice read (persisted in notice_reads) |
+| `DELETE` | `/api/notices/{id}/read` | Bearer | Mark notice unread |
 | `GET` | `/api/news` | — | List news articles |
 | `GET` | `/api/news/{id}` | — | Get single article |
-| `POST` | `/api/news` | MC/Mod/Pres/Admin | Create article |
-| `PATCH` | `/api/news/{id}` | MC/Mod/Pres/Admin | Update article |
-| `DELETE` | `/api/news/{id}` | Mod/Pres/Admin | Delete article |
-| `GET` | `/api/resources` | Bearer | List resources (filter: type, semester, group) |
-| `POST` | `/api/resources` | RG Lead+ | Upload resource (multipart, max `MAX_UPLOAD_MB`) |
-| `GET` | `/api/resources/{id}/download` | Bearer | Download (FileResponse or presigned redirect) |
-| `DELETE` | `/api/resources/{id}` | Owner / Mod+ | Delete resource |
-| `GET` | `/api/files/{path}` | Bearer | Serve file (local storage mode only) |
+| `POST` | `/api/news` | MC+ | Create article |
+| `PATCH` | `/api/news/{id}` | MC+ | Update (owner or elevated) |
+| `DELETE` | `/api/news/{id}` | Mod+ | Delete |
+| `GET` | `/api/resources` | Bearer | List (filter: type, semester, group, uploader, search) |
+| `POST` | `/api/resources` | RG Lead+ | Upload (multipart) |
+| `GET` | `/api/resources/{id}/download` | Bearer | Download / presigned redirect |
+| `DELETE` | `/api/resources/{id}` | Owner / Mod+ | Delete |
+| `GET` | `/api/publications?user_id=` | — | List user publications |
+| `GET` | `/api/publications/import-doi?doi=` | Bearer | CrossRef DOI lookup (not saved) |
+| `POST` | `/api/publications` | Bearer | Create publication |
+| `GET` | `/api/achievements?user_id=` | — | List user achievements |
+| `POST` | `/api/achievements` | Bearer | Create achievement |
+| `GET` | `/api/projects?research_group_id=` | Bearer | List group projects |
+| `POST` | `/api/projects` | PROJECT_MANAGE | Create project |
+| `GET` | `/api/group-updates?research_group_id=` | Bearer | List monthly updates |
+| `POST` | `/api/group-updates` | GROUP_UPDATE | Submit update |
+| `GET` | `/api/events?upcoming_only=true` | Bearer | List upcoming events |
+| `POST` | `/api/events` | MC+ | Create event |
+| `GET` | `/api/page-content` | — | List CMS blocks (optional `?section=home`) |
+| `PATCH` | `/api/page-content/{slug}` | CIR Head/Admin | Edit CMS block |
+| `GET` | `/api/search?q=&types=` | Bearer | Full-text search across entities |
+| `GET` | `/api/admin/users` | Admin | List all users |
+| `POST` | `/api/admin/users` | Admin | Create user |
+| `PATCH` | `/api/admin/users/{id}` | Admin | Update role/status |
+| `POST` | `/api/auth/change-password` | Bearer (local only) | Change password |
+| `POST` | `/api/auth/forgot-password` | Public | Request password reset email |
+| `POST` | `/api/auth/reset-password` | Public | Apply reset token |
+| `GET` | `/api/files/{path}` | Bearer | Serve file (local storage) |
 | `GET` | `/health` | — | Liveness probe |
 | `GET` | `/health/db` | — | DB connectivity + pool stats |
 
@@ -474,6 +543,7 @@ cp .env.example .env
 nano .env
 # Required: POSTGRES_PASSWORD, SECRET_KEY, S3_SECRET_KEY, DOMAIN, CERTBOT_EMAIL
 # Also update: CORS_ORIGINS=https://<DOMAIN>
+# Recommended: SMTP_HOST, SMTP_USER, SMTP_PASS (for password reset emails)
 
 # Update nginx domain placeholder
 sed -i "s/DOMAIN_PLACEHOLDER/$DOMAIN/g" nginx/nginx.prod.conf
@@ -626,6 +696,37 @@ ORDER BY created_at DESC
 LIMIT 10;
 ```
 
+### Worker not processing jobs
+
+```bash
+# Check worker is running and connected
+docker compose logs worker --tail=30
+
+# If worker shows "Cannot connect to Redis":
+docker compose ps redis   # verify Redis is healthy
+docker compose restart worker
+```
+
+### Password reset token not received
+
+If `SMTP_HOST` is empty, the email is logged to stdout — not actually sent:
+```bash
+docker compose logs backend | grep -i "would send\|subject: Reset"
+```
+The log line includes the full reset URL with the raw token.
+
+### Search returns no results
+
+The search uses `websearch_to_tsquery('english', ...)` inline. If you're searching in non-English text or short abbreviations, try broader terms. Search covers: member names/bios, resource titles/descriptions, notice titles/bodies, news titles/excerpts.
+
+### `409 Conflict` when submitting monthly update
+
+Each group can only have one update per month (unique constraint on `(research_group_id, month)`). Check existing updates:
+```sql
+SELECT month, submitted_by_id, created_at FROM group_updates
+WHERE research_group_id = '<gid>' ORDER BY month DESC LIMIT 5;
+```
+
 ---
 
 ## 10. Credentials Reference
@@ -637,11 +738,13 @@ See `CREDENTIALS.local` (gitignored) for the deployed dev credentials.
 | Role | Email | Password |
 |---|---|---|
 | Admin | admin@robita.iiita.ac.in | admin@robita123 |
-| President | meera.bose@iiita.ac.in | president@robita123 |
-| Moderator | rohan.mishra@iiita.ac.in | mod@robita123 |
-| RG Lead (HRI) | arjun.sharma@iiita.ac.in | rglead@robita123 |
-| MC | aisha.khan@iiita.ac.in | mc@robita123 |
-| Student | kavya.iyer@iiita.ac.in | student@robita123 |
+| CIR Head | meera.bose@iiita.ac.in | password123 |
+| Moderator | rohan.mishra@iiita.ac.in | password123 |
+| RG Lead (HRI) | kushagra@iiita.ac.in | password123 |
+| Faculty | gcnandi@iiita.ac.in | faculty123 |
+| Alumni | arjun.s.alumni@iiita.ac.in | alumni123 |
+| MC | aisha.khan@iiita.ac.in | password123 |
+| Student | kavya.iyer@iiita.ac.in | password123 |
 
 ### Dev infrastructure
 
@@ -650,6 +753,7 @@ See `CREDENTIALS.local` (gitignored) for the deployed dev credentials.
 | PostgreSQL | localhost:**5433** | db:5432 | robita / robita_dev_pw |
 | MinIO API | http://localhost:9000 | http://minio:9000 | minioadmin / minioadmin |
 | MinIO Console | http://localhost:9001 | — | minioadmin / minioadmin |
+| Redis | — | redis:6379 | no auth (dev) |
 | Backend API | http://localhost:8000 | http://backend:8000 | — |
 | API Docs | http://localhost:8000/api/docs | — | — |
 | Frontend | http://localhost | — | — |

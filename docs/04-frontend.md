@@ -2,191 +2,153 @@
 
 ## Stack
 
-- **React 18** with functional components and hooks throughout
-- **Vite** for dev server + production build
-- **React Router v6** for client-side routing (no page reloads)
-- **Axios** as the HTTP client (`src/lib/api.js`)
-- Dark theme CSS (no Tailwind, custom CSS modules / inline styles)
+- **React 19** with functional components and hooks
+- **Vite 8** build tool (rolldown bundler)
+- **React Router v7** for client-side routing
+- **Tailwind CSS** (dark theme, custom design tokens)
+- **Axios** for API calls (`src/lib/api.js`)
+- **Lucide React** for icons throughout
+
+---
+
+## Design Tokens
+
+All defined in `tailwind.config.js` and mirrored as CSS custom properties in `index.css`:
+
+| Token | Hex | Usage |
+|---|---|---|
+| `primary` | `#0A0F1E` | Page backgrounds |
+| `surface` | `#111827` | Cards, panels, sidebar |
+| `border` | `#1F2937` | All dividers |
+| `accent` | `#00C9A7` | CTAs, active states, interactive elements |
+| `light` | `#F9FAFB` | Primary text |
+| `muted` | `#6B7280` | Secondary text, labels |
+
+Fonts: **Space Grotesk** (headings, `.font-heading`) and **Inter** (body).
 
 ---
 
 ## Routing (`src/App.jsx`)
 
-Two layout trees:
+### Public routes (wrapped in `<Layout>` — Navbar + Footer)
+| Path | Page |
+|---|---|
+| `/` | Home (live groups + news preview) |
+| `/academics` | Academics |
+| `/research` | Research (lab equipment + static project list) |
+| `/research-groups` | Research Groups (live API) |
+| `/research-groups/:groupId/publications` | Group Publications (live API) |
+| `/members/mentors` | Mentors (static) |
+| `/members/students` | Students (live API) |
+| `/members/students/:id` | Member Profile (live API) |
+| `/robita/about` | About Robita Society (static) |
+| `/robita/activities` | Society Activities (static) |
+| `/robita/committee` | Management Committee (static) |
+| `/gallery` | Gallery (static) |
+| `/news` | Recent News (live API) |
+| `/news/:id` | News Detail (live API) |
+| `/contact` | Contact |
+| `/reset-password` | Reset Password (`?token=<raw>` URL param) |
 
-```
-<Layout>                     (public navbar + footer)
-  /                          Home
-  /academics                 Academics
-  /research                  Research overview
-  /research-groups           Research groups listing
-  /members/mentors           Faculty mentors
-  /members/students          Student directory
-  /members/students/:id      Individual student profile
-  /robita/about              About the society
-  /robita/activities         Society activities
-  /robita/committee          Management committee
-  /gallery                   Photo gallery
-  /news                      News listing
-  /news/:id                  News article detail
-  /contact                   Contact page
+### Portal routes (wrapped in `<PortalLayout>` — requires authentication)
+| Path | Page |
+|---|---|
+| `/portal/dashboard` | Dashboard (live events, notices, group) |
+| `/portal/resources` | Resource Hub (upload/download/search, load-more) |
+| `/portal/repository` | My Repository (own uploads) |
+| `/portal/research-group` | Research Group Space (5 tabs, all live) |
+| `/portal/people` | People Directory (live, load-more) |
+| `/portal/notices` | Notice Board (read tracking, delete, load-more) |
+| `/portal/profile` | My Profile (pubs/achievements, DOI import) |
+| `/portal/settings` | Settings (change password, ERP banner) |
+| `/portal/admin` | Admin Panel (user management + CMS editor) |
 
-<PortalLayout>               (sidebar + portal chrome, requires login)
-  /portal/dashboard          Dashboard with stats + recent notices
-  /portal/resources          Resource hub (browse + upload files)
-  /portal/repository         Personal document repository
-  /portal/research-group     Research group detail + member management
-  /portal/people             People directory
-  /portal/notices            Notice board
-  /portal/profile            My profile editor
-  /portal/settings           Account settings
-
-*                            NotFound (404)
-```
+`<PortalLayout>` redirects unauthenticated users to `/`.
 
 ---
 
 ## Authentication (`src/context/AuthContext.jsx`)
 
-`AuthProvider` wraps the entire app. It provides:
-
-```js
-const { user, login, logout, isAuthenticated, loading, error } = useAuth();
-```
-
-**Offline dev mode**: if `VITE_API_URL` is not set, `USE_MOCK = true` and `login()` immediately sets a hardcoded `MOCK_USER` without touching the API. Useful for pure frontend work.
-
-**Token lifecycle**:
-1. `login()` → calls `POST /api/auth/login`, gets `access_token`, then calls `GET /api/auth/me` to load the full user object.
-2. `setAccessToken(token)` stores the access token in a module-level variable in `api.js` (not `localStorage`).
-3. Axios request interceptor attaches `Authorization: Bearer <token>` to every request.
-4. Axios response interceptor clears the token and fires `auth:expired` event on any 401.
-5. `AuthContext` listens for `auth:expired` and sets `user = null` (forces re-login UI).
-
-The refresh token flow (`POST /api/auth/refresh`) is handled server-side via the HttpOnly cookie — the frontend never sees or manages the refresh token.
+- `login(email, password)` — calls `POST /api/auth/login`, sets access token in memory, loads `GET /api/auth/me`
+- `logout()` — clears token from memory
+- `isAuthenticated` — derived from whether `user` state is set
+- Access token stored in a **module-level variable** (not localStorage — XSS-inaccessible)
+- On `auth:expired` window event (dispatched by the Axios 401 interceptor), user state is cleared
+- **Mock mode**: when `VITE_API_URL` is not set, `login()` sets a hardcoded mock user (offline dev)
 
 ---
 
 ## API Client (`src/lib/api.js`)
 
-All API calls go through a single Axios instance (`api`) with `baseURL = VITE_API_URL || "http://localhost:8000"`.
+Axios client configured with:
+- `baseURL = VITE_API_URL || "http://localhost:8000"`
+- Request interceptor: injects `Authorization: Bearer <token>`
+- Response interceptor: dispatches `auth:expired` on 401
 
-Domain-specific API modules:
+Exported API module groups:
 
-| Export | Endpoints used |
+| Export | Endpoints covered |
 |---|---|
-| `authApi` | `/api/auth/login`, `/api/auth/me` |
-| `membersApi` | `/api/members` (list, invite, remove) |
-| `profileApi` | `/api/profile/:id`, `/api/profile/me`, `/api/profile/me/avatar` |
-| `researchGroupsApi` | `/api/research-groups`, `/api/research-groups/:id` |
-| `noticesApi` | `/api/notices` (list, mark-read) |
-| `resourcesApi` | `/api/resources` (list, upload, download) |
-| `newsApi` | `/api/news`, `/api/news/:id` |
-
-`avatarUrl(avatarPath)` converts a backend storage key to a browser-accessible URL.
+| `authApi` | login, me, changePassword, forgotPassword, resetPassword |
+| `profileApi` | get, updateMe, uploadAvatar, faculty/alumni extension |
+| `publicationsApi` | list, create, update, delete |
+| `achievementsApi` | list, create, update, delete |
+| `projectsApi` | list, create, update, delete, addMember, removeMember |
+| `groupUpdatesApi` | list, create, update |
+| `eventsApi` | list, create, update, delete |
+| `pageContentApi` | list, get, update |
+| `noticesApi` | list, create, update, delete, markRead, markUnread |
+| `resourcesApi` | list, upload, download, delete |
+| `newsApi` | list, get, create, update, delete |
+| `membersApi` | list, invite, remove |
+| `researchGroupsApi` | list, get, update |
+| `adminApi` | listUsers, createUser, updateUser, resetPassword |
+| `searchApi` | search |
+| `avatarUrl(path)` | Resolves storage key to `/api/files/<key>` URL |
 
 ---
 
-## Components
+## Sidebar (`src/components/portal/Sidebar.jsx`)
 
-### Layout (`src/components/layout/`)
-
-| Component | Purpose |
-|---|---|
-| `Layout.jsx` | Public wrapper — renders `<Navbar>`, `<Outlet>`, `<Footer>` |
-| `Navbar.jsx` | Top navigation bar with links from `src/data/navLinks.js`; collapses on mobile |
-| `Footer.jsx` | Site footer |
-
-### Portal (`src/components/portal/`)
-
-| Component | Purpose |
-|---|---|
-| `PortalLayout.jsx` | Portal wrapper — renders `<Sidebar>` + `<Outlet>`; redirects to login if not authenticated |
-| `Sidebar.jsx` | Left nav for portal pages |
-| `DashboardCard.jsx` | Stat card used on the Dashboard page |
-| `NoticeCard.jsx` | Individual notice display in the Notice Board |
-
-### UI Primitives (`src/components/ui/`)
-
-| Component | Purpose |
-|---|---|
-| `Avatar.jsx` | User avatar with fallback initials |
-| `Badge.jsx` | Colored role/status badge |
-| `Button.jsx` | Styled button (variants: primary, secondary, ghost, danger) |
-| `Card.jsx` | Content card container |
-| `Modal.jsx` | Dialog/modal overlay |
-| `PageHero.jsx` | Full-width hero banner for public pages |
-| `SectionHeader.jsx` | Section title with optional subtitle |
-| `Skeleton.jsx` | Loading placeholder |
-| `Toast.jsx` | Toast notification system (ToastProvider + useToast hook) |
+- Collapsible (240px ↔ 64px icon-only)
+- **Search bar** with 300ms debounce → calls `GET /api/search` → shows categorised dropdown results (member/resource/notice/news)
+- **Live unread badge** on Notice Board — fetched from `/api/notices` on mount
+- **Admin Panel** link appears only for CIR Head and Admin roles
+- Avatar shown from `/api/files/` endpoint
 
 ---
 
-## Hooks (`src/hooks/`)
+## Pages — notable implementation details
 
-`usePermission.js` — returns `{ can(permission) }` based on the current user's role from `AuthContext`. Mirrors the backend `ROLE_PERMISSIONS` matrix in JS so the UI can show/hide controls without an API round-trip.
+**Dashboard** — fetches notices, resources count, group, and upcoming events in parallel. Events panel replaces the old hardcoded "Upcoming" section.
+
+**Notice Board** — server-side read tracking (`POST /api/notices/:id/read`). Hover-reveal delete button for owners and elevated roles. Load-more pagination (15/page).
+
+**Resource Hub** — multipart file upload to `POST /api/resources`. Load-more pagination (20/page). Download triggers blob URL download.
+
+**Research Group Space** — all 5 tabs (Overview, Projects, Members, Updates, Resources) wired to live API. Projects and monthly updates fully CRUD-capable.
+
+**MyProfile** — publications and achievements managed separately via `/api/publications` and `/api/achievements`. DOI import: paste a DOI → CrossRef prefill → confirm → save.
+
+**Settings** — Shows `auth_provider` badge. Password form visible only when `auth_provider === 'local'`. ERP accounts see an informational banner.
+
+**AdminPanel** — User management table (create user, edit role/status). CMS content editor: lists all `page_content` blocks by section, inline textarea edit.
+
+**ResetPassword** — reads `?token=` from URL, calls `POST /api/auth/reset-password`. No login required.
+
+**GroupPublications** (`/research-groups/:groupId/publications`) — fetches all group members then their publications in parallel; renders grouped by year.
 
 ---
 
-## Static Data (`src/data/`)
+## Static vs Live Data
 
-JSON/JS files used as offline fallbacks and for static content:
+All portal pages use the live API. Static `src/data/*.js` files were deleted in migration Wave 2. Remaining static data files:
 
-| File | Used by |
+| File | Why static |
 |---|---|
-| `researchGroups.js` | ResearchGroups page (falls back if API unavailable) |
-| `members.js` | Students page |
-| `mentors.js` | Mentors page |
-| `managementCommittee.js` | ManagementCommittee page |
-| `news.js` | RecentNews page fallback |
-| `notices.js` | NoticeBoard page fallback |
-| `portalResources.js` | ResourceHub page fallback |
-| `researchProjects.js` | Research page |
-| `academics.js` | Academics page |
-| `societyActivities.js` | SocietyActivities page |
-| `gallery.js` | Gallery page |
-| `navLinks.js` | Navbar link tree |
-
----
-
-## Portal Pages (`src/pages/portal/`)
-
-| Page | API calls | Features |
-|---|---|---|
-| `Dashboard.jsx` | `/api/notices`, `/api/auth/me` | Stats cards, recent notices, quick links |
-| `NoticeBoard.jsx` | `/api/notices` | Filterable notice list, pinned-first, mark-read |
-| `ResourceHub.jsx` | `/api/resources` | Browse + filter resources; upload form (role-gated) |
-| `MyRepository.jsx` | `/api/resources?uploaded_by_id=me` | Personal uploaded files |
-| `ResearchGroupSpace.jsx` | `/api/research-groups/:id`, `/api/members` | Group detail, member roster, invite form (role-gated) |
-| `PeopleDirectory.jsx` | `/api/members` | Searchable member directory |
-| `MyProfile.jsx` | `/api/profile/me` | Edit bio, skills, publications, avatar upload |
-| `Settings.jsx` | — | Account settings (password change stub) |
-
----
-
-## Public Pages (`src/pages/public/`)
-
-All 13 public pages are statically served through nginx and use either static data files or unauthenticated API calls.
-
-| Page | Notes |
-|---|---|
-| `Home.jsx` | Landing page with hero, highlights |
-| `Research.jsx` | Research overview |
-| `ResearchGroups.jsx` | Lists all 6 groups via `researchGroupsApi.list()` |
-| `Students.jsx` | Student directory |
-| `MemberProfile.jsx` | Individual profile via `profileApi.get(id)` |
-| `Mentors.jsx` | Faculty mentors |
-| `AboutSociety.jsx` | About CIR |
-| `SocietyActivities.jsx` | Events and activities |
-| `ManagementCommittee.jsx` | Current MC members |
-| `Academics.jsx` | Academic programs |
-| `Gallery.jsx` | Photo gallery |
-| `RecentNews.jsx` | News listing via `newsApi.list()` |
-| `NewsDetail.jsx` | Article detail via `newsApi.get(id)` |
-| `Contact.jsx` | Contact information |
-
----
-
-## Build Output
-
-`frontend/dist/` contains the production build (Vite). In the Docker setup, nginx serves it directly. The build is injected with `VITE_API_URL=/api` so all API calls go to the same origin, eliminating CORS in production.
+| `data/navLinks.js` | Navigation config — changes with code |
+| `data/academics.js` | Programme curriculum — editorial, changes rarely |
+| `data/gallery.js` | Photo gallery — no DB table yet |
+| `data/mentors.js` | Faculty list — no CRUD UI yet (use admin panel) |
+| `data/managementCommittee.js` | MC list — same as above |
+| `data/societyActivities.js` | Society history — editorial |

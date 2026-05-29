@@ -3,114 +3,147 @@
 ## Service Topology
 
 ```
-                     ┌─────────────────────────────────────────┐
-                     │              Docker Network              │
-                     │              (robita_net)                │
-                     │                                          │
- Browser ──HTTP──► nginx :80/:443                               │
-                     │     ├── /api/*  ──► backend :8000        │
-                     │     ├── /uploads/  (local storage only)  │
-                     │     └── /*       ──► React SPA (dist/)   │
-                     │                          │               │
-                     │                     backend              │
-                     │                     FastAPI/Uvicorn       │
-                     │                          │               │
-                     │                     ┌────┴────┐          │
-                     │                     │   db    │          │
-                     │                     │ Postgres│          │
-                     │                     │  :5432  │          │
-                     │                     └─────────┘          │
-                     │                          │               │
-                     │                     ┌────┴────┐          │
-                     │                     │  minio  │          │
-                     │                     │  :9000  │          │
-                     │                     └─────────┘          │
-                     └─────────────────────────────────────────┘
+Browser / Client
+       │
+       ▼
+  ┌─────────┐
+  │  nginx  │  :80 (dev) / :443 (prod)
+  │  alpine │  serves React SPA, proxies /api/* and /api/files/*
+  └────┬────┘
+       │ HTTP proxy
+       ▼
+  ┌──────────┐      ┌────────────────┐
+  │ FastAPI  │◄────►│ PostgreSQL 16  │  :5433 (host), :5432 (internal)
+  │ :8000    │      └────────────────┘
+  │          │
+  │          │      ┌────────────────┐
+  │          │◄────►│ MinIO / S3     │  :9000 API, :9001 console
+  │          │      └────────────────┘
+  │          │
+  │          │      ┌────────────────┐
+  │          │◄────►│ Redis 7        │  internal only (arq broker)
+  └──────────┘      └────────────────┘
+                            │
+                     ┌──────┴──────┐
+                     │ arq worker  │  same image as backend
+                     │             │  nightly cron + queued jobs
+                     └─────────────┘
+
+  ┌────────────────────────────────────┐
+  │ pg_dump backup (postgres:16-alpine)│  daily cron, /backups volume
+  └────────────────────────────────────┘
 ```
 
-In **development** (`docker-compose.yml`), each service is also bound to a host port for direct inspection:
-- `db` → `localhost:5433` (host postgres may occupy 5432)
-- `minio` → `localhost:9000` (API), `localhost:9001` (console)
-- `backend` → `localhost:8000`
-- `frontend` → `localhost:80`
+All services share `robita_net` bridge network. In production, only nginx has a public port binding.
 
 ---
 
-## Request Flow
-
-### Unauthenticated (public pages)
+## Request Flow — Authenticated Portal Request
 
 ```
-Browser → nginx :80 → React SPA (all routes resolved client-side)
-Browser → nginx :80 → /api/research-groups → FastAPI → Postgres
-```
-
-Public API endpoints (`/api/research-groups`, `/api/news`, `/api/profile/{id}`) do not require a JWT.
-
-### Authenticated (portal)
-
-```
-1. POST /api/auth/login  (form: username, password)
-   ├── Backend verifies bcrypt hash
-   ├── Creates refresh_token row (SHA-256 hash stored, raw value in cookie)
-   ├── Sets HttpOnly Secure SameSite=Strict cookie on /api/auth path
-   └── Returns { access_token: "eyJ..." }
-
-2. Frontend stores access_token in memory (_accessToken in api.js — never localStorage)
-   Every subsequent request: Authorization: Bearer <access_token>
-
-3. When access_token expires (15 min default):
-   POST /api/auth/refresh  (cookie sent automatically)
-   ├── Backend validates cookie hash, revokes old row
-   ├── Issues new refresh_token row + cookie (rotation)
-   └── Returns new access_token
+1. Browser → nginx (port 80)
+2. nginx proxies /api/* → FastAPI backend:8000
+3. FastAPI extracts Bearer token from Authorization header
+4. get_current_user() → JWT decode → SELECT users WHERE id=sub AND is_active
+5. require(Permission.X) → assert_permission(user.role, perm)
+6. Router logic: SQLAlchemy async query → response model
+7. FastAPI → nginx → Browser (JSON)
 ```
 
 ---
 
-## Module Responsibilities
+## Request Flow — File Upload
 
-| Module | Responsibility |
-|---|---|
-| `app/config.py` | Single source of truth for all settings. Loaded once via `pydantic-settings`. Fails at startup if `SECRET_KEY` is the dev default. |
-| `app/database.py` | Creates the async SQLAlchemy engine (asyncpg) with pool tuning. Provides `get_db()` dependency. |
-| `app/models/` | ORM table definitions. Mirror the Alembic migrations. |
-| `app/schemas/` | Pydantic models for request validation and response serialization. Decoupled from ORM models. |
-| `app/routers/` | One file per domain. Each router owns its CRUD logic, calls RBAC helpers, then delegates storage/audit. |
-| `app/rbac.py` | Declarative permission matrix (`ROLE_PERMISSIONS`). Helper functions (`assert_permission`, `assert_group_scope`, `assert_owner_or_elevated`). |
-| `app/dependencies.py` | `get_current_user` (JWT → User lookup), `hash_password`/`verify_password` (direct bcrypt), `require(Permission)` factory. |
-| `app/storage.py` | `LocalStorage` (local disk) or `S3Storage` (MinIO). Backend selected at import time based on `S3_ENDPOINT` env var. |
-| `app/audit.py` | `log_action()` — appends to `audit_log` table inside the caller's DB session so it commits atomically. |
-| `app/limiter.py` | Single `Limiter` instance shared across all routers (avoids duplicate state registration). |
-| `app/main.py` | App factory: registers middleware, routers, health endpoints, authenticated static file server. |
+```
+1. Browser → POST /api/resources (multipart)
+2. FastAPI validates JWT + RESOURCE_UPLOAD permission
+3. Read file bytes, check size limit
+4. storage.put(key, content, mime_type)
+   ├── LocalStorage: write to /data/uploads/<key>
+   └── S3Storage: MinIO.put_object(bucket, key, content)
+5. INSERT INTO resources(...)
+6. Return ResourceOut
+```
+
+---
+
+## Request Flow — Password Reset
+
+```
+1. Browser → POST /api/auth/forgot-password {email}
+2. Lookup user (no error if not found — prevents email enumeration)
+3. Generate 48-byte urlsafe token, store SHA-256 hash in password_reset_tokens
+4. send_email_job (either inline or queued to arq)
+   ├── SMTP configured: send email with reset URL
+   └── Not configured: log token to stdout (dev mode)
+5. Return 204 always
+
+6. User clicks reset link → /reset-password?token=<raw>
+7. Browser → POST /api/auth/reset-password {token, new_password}
+8. Hash token, look up record, check expiry + unused
+9. Update hashed_password, mark token used, revoke all refresh tokens
+10. Return 204
+```
+
+---
+
+## Auth Provider Design
+
+`users.auth_provider` determines which credential system owns the account:
+
+```
+auth_provider = 'local'    Current default. Robita manages bcrypt hash.
+                           change-password, forgot-password, login all work.
+
+auth_provider = 'erp'      Future IIITA ERP integration.
+                           Login: ERP validates credentials, Robita issues JWT.
+                           change-password / forgot-password: blocked (403).
+                           Profile fields (bio, skills, publications): always editable.
+                           Sync job updates name/batch/program from ERP.
+
+auth_provider = 'sso'      Future SAML/OAuth.
+                           Same rules as 'erp'.
+```
+
+The portal is designed so the `auth_provider` field is the only thing that needs to change to flip a user between credential systems without affecting their Robita-specific profile data.
+
+---
+
+## Background Jobs (arq)
+
+```
+FastAPI ──enqueue──► Redis ◄──poll── arq Worker
+         (optional)                  │
+                                     ├── send_email_job
+                                     │     └── aiosmtplib → SMTP server
+                                     ├── cleanup_expired_tokens_job (nightly 03:00)
+                                     │     └── DELETE FROM refresh_tokens WHERE expires_at < now()-7d
+                                     └── reconcile_member_counts_job (nightly 03:15)
+                                           └── UPDATE research_groups SET member_count = COUNT(members)
+```
+
+---
+
+## RBAC Design
+
+Permissions are a flat `frozenset[Permission]` per role — no inheritance. A route `require(Permission.X)` calls `assert_permission(user.role, perm)` which checks `ROLE_PERMISSIONS[role]`.
+
+Scope checks (own-group, own-resource) are separate from permission checks:
+- `assert_group_scope(user, group_id)` — passes for ELEVATED_ROLES, fails for others unless it's their own group
+- `assert_owner_or_elevated(user, owner_id)` — passes if user.id == owner_id OR user.role in ELEVATED_ROLES
+
+`ELEVATED_ROLES = {Moderator, CIR Head, Admin}` — roles that bypass scope restrictions.
 
 ---
 
 ## Key Design Decisions
 
-### Why asyncpg over psycopg3?
-asyncpg is a pure-async PostgreSQL driver with mature SQLAlchemy integration and proven performance. psycopg3 was still maturing at build time. Alembic (sync) uses `psycopg2-binary` via `DATABASE_URL_SYNC` — both coexist without conflict.
+**Refresh token rotation** — every `/refresh` call revokes the old token and issues a new one. A leaked token can only be used once before it's invalid. Future: token family tracking (detect stolen tokens by seeing a revoked token re-used).
 
-### Why not store the refresh token raw value?
-Storing the raw token in the DB would mean a DB read exposes the secret. Instead, SHA-256 of the raw UUID is stored. A DB breach leaks only hashes, not tokens that can immediately be used.
+**No static data in frontend** — all portal pages call the live API. Public pages that still use static files (`mentors.js`, `managementCommittee.js`, `gallery.js`) are editorial content without a DB model yet.
 
-### Why direct `bcrypt` instead of `passlib`?
-`passlib 1.7.4` accesses `bcrypt.__about__.__version__`, which was removed in `bcrypt 5.x`. This caused a silent verification failure. Direct use of `bcrypt.hashpw` / `bcrypt.checkpw` bypasses the compatibility shim entirely.
+**`member_count` denorm** — maintained synchronously on invite/remove and reconciled nightly by an arq cron job. A live DB VIEW would be more reliable; tracked as future work.
 
-### Why denormalize `members.name`?
-The `members` table is a group roster snapshot. It stores `name` and `email` so that the roster is queryable without joining `users`. A `_sync_member_name` call in the profile update path keeps it current.
+**Inline `tsvector` search** — search uses `to_tsvector(...)` inline in the WHERE clause (not stored generated columns). Works without schema changes, suitable for the current dataset size. Can be improved with stored GIN-indexed columns as data grows.
 
-### Why is `member_count` on `research_groups` a stored integer?
-Avoids a `COUNT(*)` subquery on every group listing. Adjusted atomically by `_adjust_member_count()` in the members router at invite/remove time. `max(0, ...)` guards against races that would produce negative counts.
-
-### Why are `publications` and `achievements` JSON (not JSONB)?
-They were defined as `JSON` in migration 0001. `JSONB` would enable GIN indexing for fast JSON path queries — noted in migration 0002 as a future upgrade. No full-text search on these fields is currently needed.
-
-### Why `values_callable` on the SQLAlchemy Enum?
-PostgreSQL stores the raw string values (`"Student"`, `"Research Group Lead"`, etc.). SQLAlchemy's default is to store the Python enum's `.name` attribute (`student`, `research_group_lead`). `values_callable=lambda obj: [e.value for e in obj]` forces it to use `.value`, matching what the migration created.
-
-### Storage backend selection
-`storage.py` auto-selects at import time: if `S3_ENDPOINT` is set, use `S3Storage`; otherwise `LocalStorage`. No branching in router code — routers call `storage.put/delete/url` uniformly.
-
-### Access token in memory, not localStorage
-`_accessToken` in `api.js` is a module-level variable in the JS runtime. It survives page navigation within a tab but is gone on hard refresh — forcing a `/api/auth/refresh` call. This protects against XSS reading localStorage.
+**Publications/achievements normalised** — moved from JSON blobs in `users` (migration 0003) to dedicated tables. Enables per-item CRUD, CrossRef DOI import, and future full-text indexing.

@@ -1,6 +1,6 @@
 # Robita CIR Portal — Project Overview
 
-**Robita** is the Centre for Intelligent Robotics (CIR) at IIIT-Allahabad. This repository contains the full-stack web portal: a public-facing website and a private member portal for students, research group leads, and administrators.
+**Robita** is the Centre for Intelligent Robotics (CIR) at IIIT-Allahabad. This repository contains the full-stack web portal: a public-facing website and a private member portal for students, faculty, alumni, research group leads, and administrators.
 
 ---
 
@@ -9,50 +9,58 @@
 ```
 robitaiiita-portal/
 ├── backend/                  # FastAPI async Python API
-│   ├── app/                  # Application code
-│   │   ├── models/           # SQLAlchemy ORM models
-│   │   ├── routers/          # FastAPI route handlers (one file per domain)
+│   ├── app/
+│   │   ├── models/           # SQLAlchemy ORM models (15 files)
+│   │   ├── routers/          # FastAPI route handlers (16 files)
 │   │   ├── schemas/          # Pydantic request/response schemas
 │   │   ├── config.py         # Settings (pydantic-settings, .env-driven)
-│   │   ├── database.py       # Async engine + session factory
+│   │   ├── database.py       # Async engine + session factory + async_session_factory
 │   │   ├── dependencies.py   # Shared FastAPI Depends (auth, hashing)
-│   │   ├── rbac.py           # Role-based access control
-│   │   ├── storage.py        # File storage abstraction (local vs MinIO)
+│   │   ├── rbac.py           # Role-based access control (8 roles)
+│   │   ├── storage.py        # File storage abstraction (local / MinIO)
 │   │   ├── audit.py          # Audit log helper
-│   │   ├── limiter.py        # Shared slowapi rate-limiter instance
-│   │   └── main.py           # App factory, middleware, health endpoints
-│   ├── alembic/              # Database schema migrations
-│   │   └── versions/
-│   │       ├── 0001_initial_schema.py
-│   │       └── 0002_security_and_integrity.py
-│   ├── tests/                # pytest async test suite
-│   ├── wheels/               # Pre-downloaded Python wheels (WSL2 DNS workaround)
+│   │   ├── email.py          # Async SMTP helper (aiosmtplib) + HTML templates
+│   │   ├── jobs.py           # arq background job functions
+│   │   ├── worker.py         # arq WorkerSettings + cron schedule
+│   │   ├── limiter.py        # slowapi instance
+│   │   └── main.py           # App factory, middleware, all router registration
+│   ├── alembic/versions/
+│   │   ├── 0001_initial_schema.py
+│   │   ├── 0002_security_and_integrity.py
+│   │   ├── 0003_extended_schema.py
+│   │   └── 0004_auth_provider_and_password_reset.py
+│   ├── tests/                # pytest-asyncio test suite
+│   ├── wheels/               # Pre-downloaded Python wheels (offline Docker build)
 │   ├── Dockerfile
 │   └── requirements.txt
 │
-├── frontend/                 # React 18 + Vite SPA
+├── frontend/                 # React 19 + Vite 8 SPA
 │   ├── src/
 │   │   ├── pages/
-│   │   │   ├── public/       # 13 public-facing pages
-│   │   │   └── portal/       # 8 authenticated portal pages
+│   │   │   ├── public/       # 15 public pages (all live-API wired)
+│   │   │   └── portal/       # 10 authenticated portal pages
 │   │   ├── components/
-│   │   │   ├── layout/       # Navbar, Footer, Layout wrapper
-│   │   │   ├── portal/       # Sidebar, PortalLayout, portal cards
-│   │   │   └── ui/           # Reusable UI primitives
-│   │   ├── context/          # AuthContext (JWT + mock mode)
-│   │   ├── lib/              # api.js (Axios client + domain API modules)
-│   │   ├── hooks/            # usePermission hook
-│   │   └── data/             # Static seed data (offline dev fallback)
-│   └── Dockerfile
+│   │   │   ├── layout/       # Navbar (with forgot-password), Footer, Layout
+│   │   │   ├── portal/       # Sidebar (search bar), PortalLayout
+│   │   │   └── ui/           # Button, Badge, Modal, Toast, Avatar, Skeleton…
+│   │   ├── context/          # AuthContext (JWT + mock fallback)
+│   │   ├── lib/              # api.js — Axios client + all domain API modules
+│   │   └── hooks/            # usePermission
+│   └── Dockerfile            # node:22-slim builder, nginx:stable-alpine server
+│
+├── .github/workflows/
+│   └── ci.yml                # pytest + ESLint + Vite build on PR/push
 │
 ├── nginx/
 │   └── nginx.prod.conf       # Production nginx (TLS termination, proxy)
 │
 ├── docs/                     # This documentation
-├── docker-compose.yml        # Development stack
-├── docker-compose.prod.yml   # Production stack
+├── docker-compose.yml        # 7-service dev stack
+├── docker-compose.prod.yml   # Production overlay
 ├── MANUAL.md                 # Operator quick-reference
-├── .env.example              # Environment variable template
+├── FEATURES.md               # User-facing feature guide
+├── upgradations.md           # Upgrade tracker and wave plan
+├── .env.example              # All environment variables with descriptions
 └── .gitignore
 ```
 
@@ -62,16 +70,20 @@ robitaiiita-portal/
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 18, Vite, React Router v6, Axios |
+| Frontend | React 19, Vite 8, React Router v7, Tailwind CSS, Axios |
 | Backend | FastAPI, Python 3.12, Uvicorn |
 | ORM | SQLAlchemy 2.0 (asyncio), asyncpg driver |
 | Database | PostgreSQL 16 |
-| Migrations | Alembic |
-| Auth | JWT HS256 (access) + refresh token rotation (HttpOnly cookie) |
-| RBAC | Custom `Permission` + `ROLE_PERMISSIONS` matrix |
-| Rate Limiting | slowapi (starlette middleware) |
+| Migrations | Alembic (4 migrations, head = 0004) |
+| Auth | JWT HS256 (15 min) + refresh token rotation (HttpOnly cookie, 30 day) |
+| Auth providers | `local` (Robita bcrypt) · `erp` (IIITA ERP, future) · `sso` (SAML/OAuth, future) |
+| RBAC | 8 roles (Student → Admin), 14 permissions, scoped checks |
+| Rate Limiting | slowapi (5/min login, 3/min forgot-password) |
+| Email | aiosmtplib (async SMTP, graceful fallback when unconfigured) |
+| Job Queue | arq (async, Redis-backed) + nightly cron jobs |
 | File Storage | Local disk (dev) / MinIO S3-compatible (prod) |
-| Containers | Docker + Docker Compose |
+| Containers | Docker + Docker Compose (7 services) |
+| CI | GitHub Actions (pytest + ESLint + Vite build) |
 | Prod TLS | nginx + Let's Encrypt (Certbot) |
 | Tests | pytest-asyncio, httpx ASGI transport |
 
@@ -80,23 +92,26 @@ robitaiiita-portal/
 ## Quick Start (Development)
 
 ```bash
-# 1. Clone and configure
+# 1. Configure
 cp .env.example .env
-# Edit .env — set POSTGRES_PASSWORD, SECRET_KEY, and S3_SECRET_KEY at minimum
+# Edit .env — minimum: POSTGRES_PASSWORD, SECRET_KEY, S3_SECRET_KEY
 
-# 2. Build and start
+# 2. Build and start all 7 services
 docker compose up --build
 
-# 3. Apply migrations
+# 3. Apply all 4 migrations
 docker compose exec backend alembic upgrade head
 
 # 4. Seed demo data
-docker compose exec backend python -m app.scripts.seed
+docker compose exec backend python seed.py
 
 # 5. Access
-#   Frontend:       http://localhost
+#   Frontend:       http://localhost          (institutional proxy may intercept)
 #   API docs:       http://localhost:8000/api/docs
 #   MinIO console:  http://localhost:9001  (minioadmin / minioadmin)
+#
+# WSL2 note: test API from inside the container to avoid proxy interception:
+#   docker compose exec backend python3 -c "import httpx; ..."
 ```
 
 See [MANUAL.md](../MANUAL.md) for the full operator reference.
@@ -107,11 +122,11 @@ See [MANUAL.md](../MANUAL.md) for the full operator reference.
 
 | File | Contents |
 |---|---|
-| [02-architecture.md](02-architecture.md) | System architecture, service interactions, design decisions |
-| [03-backend.md](03-backend.md) | Backend modules deep-dive |
-| [04-frontend.md](04-frontend.md) | Frontend structure, routing, data flow |
-| [05-database.md](05-database.md) | Schema, relationships, migration history |
-| [06-security.md](06-security.md) | Auth flow, RBAC matrix, hardening decisions |
-| [07-api.md](07-api.md) | Full API endpoint reference |
+| [02-architecture.md](02-architecture.md) | Service topology, request flows, design decisions |
+| [03-backend.md](03-backend.md) | Backend modules, models, routers deep-dive |
+| [04-frontend.md](04-frontend.md) | Frontend routing, pages, API client |
+| [05-database.md](05-database.md) | Full schema, 19 tables, migration history |
+| [06-security.md](06-security.md) | Auth flow, RBAC matrix, ERP flexibility |
+| [07-api.md](07-api.md) | Complete API endpoint reference |
 | [08-testing.md](08-testing.md) | Test suite, fixtures, how to run |
-| [09-deployment.md](09-deployment.md) | Docker build, dev vs prod, env vars |
+| [09-deployment.md](09-deployment.md) | Docker build, env vars, production stack |

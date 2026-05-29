@@ -3,189 +3,114 @@
 ## Authentication Flow
 
 ### Login
+1. `POST /api/auth/login` (form-encoded, rate-limited 5/min)
+2. Backend verifies bcrypt hash — only for `auth_provider = 'local'` accounts; ERP accounts are rejected with an explanation message
+3. Issues a short-lived **access token** (JWT HS256, 15 min) in the response body
+4. Issues a long-lived **refresh token** (UUID, 30 days) as an HttpOnly `Strict-SameSite Secure` cookie scoped to `/api/auth`
+5. Frontend stores the access token in a module-level variable (not localStorage — inaccessible to XSS)
 
-```
-POST /api/auth/login
-Content-Type: application/x-www-form-urlencoded
-username=<email>&password=<password>
-
-1. Rate-limited: 5 requests/minute per IP (slowapi)
-2. Lookup user by email, verify bcrypt hash
-3. Create refresh_token row:
-   - raw = uuid.uuid4()
-   - token_hash = SHA-256(raw) → stored in DB
-   - expires_at = now + 30 days
-   - user_agent and ip_address recorded
-4. Set cookie: refresh_token=<raw>
-   - HttpOnly=true (JS cannot read it)
-   - Secure=true (HTTPS only)
-   - SameSite=Strict (no cross-site requests)
-   - Path=/api/auth (cookie only sent to auth endpoints)
-   - Max-Age=2592000 (30 days)
-5. Return { access_token: "eyJ...", token_type: "bearer" }
-```
-
-### Access Token
-
-JWT HS256, 15-minute TTL. Payload: `{ sub: user_id, exp: timestamp }`.
-- Never stored in browser storage — lives in a JS module variable only
-- Attached as `Authorization: Bearer <token>` by the Axios interceptor
-- On 401 response: token cleared, `auth:expired` event fired, user sent to login
-
-### Token Refresh
-
-```
-POST /api/auth/refresh    (cookie sent automatically by browser)
-
-1. SHA-256 cookie value → look up token_hash in refresh_tokens
-2. Check: not revoked, not expired
-3. Revoke old row (rotation — each /refresh issues a brand-new token)
-4. Verify user.is_active
-5. Create new refresh_token row + set new cookie
-6. Return new access_token
-```
-
-Token rotation means a leaked refresh token is usable at most once before it's revoked.
+### Token refresh
+- On 401, the frontend dispatches `auth:expired`; `AuthContext` clears state
+- `POST /api/auth/refresh` reads the HttpOnly cookie, validates it, **rotates** (revokes old, issues new), returns a new access token
 
 ### Logout
+`POST /api/auth/logout` revokes the refresh token row and clears the cookie.
 
-```
-POST /api/auth/logout    (cookie sent automatically)
+### Password reset flow (local accounts only)
+1. `POST /api/auth/forgot-password` — generates a 48-byte urlsafe token, stores its SHA-256 hash in `password_reset_tokens` with a 1-hour TTL, sends an email via SMTP
+2. Returns 204 regardless of whether the email exists (prevents email enumeration)
+3. `POST /api/auth/reset-password?token=<raw>` — hashes the raw token, looks up the record, checks expiry + unused, updates password, revokes all refresh tokens for that user, marks token as used
+4. Frontend: `/reset-password?token=<raw>` page reads the token from URL params
 
-1. Look up token by hash
-2. Set revoked_at = now()
-3. Clear cookie (delete_cookie)
-```
+### Password change (logged-in, local accounts only)
+`POST /api/auth/change-password` — verifies current bcrypt hash, hashes new password, revokes all other refresh tokens (forces re-login on other devices).
+
+### ERP / external auth providers
+`users.auth_provider` controls which credential system owns the account:
+- `'local'` — Robita-managed bcrypt password (all current accounts)
+- `'erp'` — IIITA ERP integration (future); login, change-password, and forgot-password are disabled for these accounts
+- `'sso'` — SAML/OAuth (future)
+
+When a non-local account attempts to change their password, the API returns `403` with a message explaining which provider manages their credentials. The frontend Settings page shows a banner instead of the password form.
 
 ---
 
-## RBAC — Permission Matrix
+## RBAC Matrix
 
-```
-Permission              Student  RG Lead  MC   Mod  Pres  Admin
-─────────────────────────────────────────────────────────────────
-NOTICE_READ               ✓        ✓       ✓    ✓    ✓     ✓
-NOTICE_CREATE                              ✓    ✓    ✓     ✓
-NOTICE_UPDATE (own)                        ✓*   ✓    ✓     ✓
-NOTICE_DELETE                                   ✓    ✓     ✓
-NEWS_CREATE                                ✓    ✓    ✓     ✓
-NEWS_UPDATE                                ✓    ✓    ✓     ✓
-NEWS_DELETE                                     ✓    ✓     ✓
-GROUP_UPDATE                      ✓*            ✓    ✓     ✓
-MEMBER_INVITE                     ✓*                 ✓     ✓
-MEMBER_REMOVE                                        ✓     ✓
-MEMBER_PROMOTE                                       ✓     ✓
-RESOURCE_UPLOAD                   ✓        ✓    ✓    ✓     ✓
-RESOURCE_DELETE (own)             ✓*       ✓*   ✓    ✓     ✓
-PROFILE_EDIT_ANY                                          ✓
-USER_MANAGE                                               ✓
+Eight roles, ordered by ascending privilege. A role has a **fixed permission set** — no permission inheritance.
 
-* = scope-checked in the router (own group / own record only)
-```
+| Permission | Alumni | Student | Faculty | RG Lead | MC | Moderator | CIR Head | Admin |
+|---|---|---|---|---|---|---|---|---|
+| NOTICE_READ | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| NOTICE_CREATE | — | — | — | — | ✓ | ✓ | ✓ | ✓ |
+| NOTICE_UPDATE | — | — | — | — | own | ✓ | ✓ | ✓ |
+| NOTICE_DELETE | — | — | — | — | — | ✓ | ✓ | ✓ |
+| NEWS_CREATE | — | — | ✓ | — | ✓ | ✓ | ✓ | ✓ |
+| NEWS_UPDATE | — | — | own | — | own | ✓ | ✓ | ✓ |
+| NEWS_DELETE | — | — | — | — | — | ✓ | ✓ | ✓ |
+| GROUP_UPDATE | — | — | — | own | — | ✓ | ✓ | ✓ |
+| MEMBER_INVITE | — | — | — | own group | — | — | ✓ | ✓ |
+| MEMBER_REMOVE | — | — | — | — | — | — | ✓ | ✓ |
+| MEMBER_PROMOTE | — | — | — | — | — | — | ✓ | ✓ |
+| RESOURCE_UPLOAD | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| RESOURCE_DELETE | — | — | own | own | own | ✓ | ✓ | ✓ |
+| PROJECT_MANAGE | — | — | — | own group | — | ✓ | ✓ | ✓ |
+| CONTENT_EDIT | — | — | — | — | — | — | ✓ | ✓ |
+| PROFILE_EDIT_ANY | — | — | — | — | — | — | ✓ | ✓ |
+| USER_MANAGE | — | — | — | — | — | — | — | ✓ |
 
-### Elevated roles
+**"own"** = scope-checked in the router (owner or elevated role passes, others get 403).
 
-`ELEVATED_ROLES = {moderator, president, admin}`. These bypass all scope checks — they can edit any notice, delete any resource, manage members in any group, etc.
+**`ELEVATED_ROLES`** = `{Moderator, CIR Head, Admin}` — bypass scope checks for group/owner restrictions.
 
-### Scope check functions
-
-- `assert_group_scope(user, group_id)` — elevated passes always; RG lead only if `user.research_group_id == group_id`
-- `assert_owner_or_elevated(user, owner_id)` — elevated passes always; others only if `user.id == owner_id`
+**`CONTENT_ADMIN_ROLES`** = `{CIR Head, Admin}` — can edit CMS page content blocks.
 
 ---
 
 ## Rate Limiting
 
-Implemented with **slowapi** (starlette-native, wraps the `limits` library).
+| Endpoint | Limit |
+|---|---|
+| `POST /api/auth/login` | 5 / minute / IP |
+| `POST /api/auth/forgot-password` | 3 / minute / IP |
 
-- Shared `Limiter` instance in `app/limiter.py` — prevents duplicate state errors
-- Default limit: 200 requests/minute per IP (applied globally)
-- Strict limit: 5 requests/minute on `POST /api/auth/login`
-- Rate limiting can be disabled via `RATE_LIMIT_ENABLED=false` (used in tests and dev)
-- 429 responses use `_rate_limit_exceeded_handler` from slowapi
+Implemented with `slowapi`. Disabled entirely when `RATE_LIMIT_ENABLED=false` (tests and local dev).
 
 ---
 
 ## Password Hashing
 
-Direct `bcrypt` library usage:
-
-```python
-import bcrypt as _bcrypt
-
-def hash_password(plain: str) -> str:
-    return _bcrypt.hashpw(plain.encode(), _bcrypt.gensalt()).decode()
-
-def verify_password(plain: str, hashed: str) -> bool:
-    return _bcrypt.checkpw(plain.encode(), hashed.encode())
-```
-
-Why not passlib? `passlib 1.7.4` accesses `bcrypt.__about__.__version__`, removed in bcrypt 5.x. This caused silent hash failures with no clear error. Direct bcrypt avoids the compatibility layer entirely.
-
----
-
-## CORS Policy
-
-```python
-allow_origins = settings.cors_origins_list    # from CORS_ORIGINS env var
-allow_methods = ["GET", "POST", "PATCH", "DELETE", "OPTIONS"]
-allow_headers = ["Authorization", "Content-Type", "X-Requested-With"]
-allow_credentials = True
-expose_headers = ["X-Total-Count"]
-```
-
-In production with nginx, the frontend and API share the same origin (`/api/*` proxied), so CORS is not exercised at all — the header is present for direct API access and future mobile clients.
+**bcrypt** (direct, not passlib). Cost factor: default (~12 rounds). The `bcrypt==5.0.0` package is used directly to avoid passlib's deprecated bcrypt shim in Python 3.12.
 
 ---
 
 ## File Serving Security
 
-Local storage files (`/api/files/{path}`):
-- Require authentication (Bearer token)
-- Path traversal protection: `full.resolve().relative_to(storage._root.resolve())` — raises 400 if the resolved path escapes the upload root
+Uploaded files (avatars, resources) are served through `GET /api/files/{path}` — a FastAPI route that requires a valid JWT before streaming the file. No unauthenticated direct file URLs.
 
-S3/MinIO:
-- Download endpoint generates a 1-hour presigned GET URL and returns a 302 redirect
-- Bucket is not public; all access goes through the presigned URL
+For MinIO/S3 deployments, download endpoints redirect to pre-signed URLs (time-limited, no persistent public URL).
 
 ---
 
-## Startup Secret Key Guard
+## CORS Policy
 
-`settings.validate_secrets()` is called in the lifespan hook:
-
-```python
-if self.secret_key == _DEV_SECRET and self.rate_limit_enabled:
-    print("[FATAL] SECRET_KEY is the insecure development default...", file=sys.stderr)
-    sys.exit(1)
-```
-
-`rate_limit_enabled=False` is the dev/test escape hatch — it also disables the secret key guard, since tests use a known test secret.
+Allowed origins are set via `CORS_ORIGINS` env var (comma-separated). In development: `http://localhost,http://localhost:5173`. Credentials are allowed.
 
 ---
 
 ## Audit Trail
 
-All sensitive mutations are logged to `audit_log`:
-
-| Action | Trigger |
-|---|---|
-| `member.invite` | Any successful `POST /api/members/invite` |
-| `member.remove` | Any successful `DELETE /api/members/:id` |
-| `profile.admin_edit` | Admin editing another user's profile via `PATCH /api/profile/:id` |
-
-The audit log has no FK on `actor_id` so records are preserved after account deletion. The `detail` JSONB field carries action-specific context (e.g., which fields were changed, which group was affected).
+Every significant write action (member invite/remove, resource upload/delete, profile admin edit, notice/news create/delete, password change/reset, user management) calls `log_action()`, which inserts a row into `audit_log` with actor identity, action name, target type/id, and a JSONB detail blob. The audit table has no FK on actor_id so logs are preserved even if the acting user is later deleted.
 
 ---
 
 ## Production Hardening Checklist
 
-- [ ] Set `SECRET_KEY` to a random 32-byte hex: `python -c "import secrets; print(secrets.token_hex(32))"`
-- [ ] Set `S3_SECRET_KEY` to a strong password (not the default `minioadmin`)
-- [ ] Set `POSTGRES_PASSWORD` to a strong password
-- [ ] Set `CORS_ORIGINS` to your actual domain(s) only
-- [ ] Enable TLS (nginx + Let's Encrypt — see `docker-compose.prod.yml`)
-- [ ] Set `RATE_LIMIT_ENABLED=true` (the default)
-- [ ] Confirm `MINIO_ROOT_PASSWORD` is changed from the default
-- [ ] Set up automatic DB backups (`pg_dump` cron or managed service)
-- [ ] Configure log aggregation (uvicorn logs → stdout → Docker logging driver)
+- [ ] Generate a strong `SECRET_KEY` (`python -c "import secrets; print(secrets.token_hex(32))"`)
+- [ ] Set strong `POSTGRES_PASSWORD` and `S3_SECRET_KEY`
+- [ ] Set `CORS_ORIGINS` to your production domain only
+- [ ] Configure `SMTP_*` variables for transactional email
+- [ ] Confirm nginx TLS (`docker compose -f docker-compose.yml -f docker-compose.prod.yml up`)
+- [ ] Verify backup container is running and files appear in the backup volume
+- [ ] Set `RATE_LIMIT_ENABLED=true`
+- [ ] Check `docker compose logs worker` — arq cron jobs should start
