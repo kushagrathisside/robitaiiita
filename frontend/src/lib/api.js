@@ -145,8 +145,9 @@ export const noticesApi = {
 
 export const resourcesApi = {
   list: (params) => api.get("/api/resources", { params }),
-  upload: (formData) =>
-    api.post("/api/resources", formData, { headers: { "Content-Type": "multipart/form-data" } }),
+  // Do NOT set Content-Type manually — Axios detects FormData and sets the correct
+  // multipart/form-data boundary automatically. Overriding it drops the boundary.
+  upload: (formData) => api.post("/api/resources", formData),
   download: (id) => api.get(`/api/resources/${id}/download`, { responseType: "blob" }),
   delete: (id) => api.delete(`/api/resources/${id}`),
 };

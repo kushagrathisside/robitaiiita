@@ -11,6 +11,7 @@ class ResourceOut(BaseModel):
     file_size_bytes: int | None = None
     semester: str | None = None
     year: str | None = None
+    uploaded_by_id: str
     uploaded_by_name: str
     research_group_id: str | None = None
     created_at: datetime
