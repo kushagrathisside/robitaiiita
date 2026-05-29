@@ -11,6 +11,7 @@ class NoticeOut(BaseModel):
     category: str
     pinned: bool
     created_at: datetime
+    is_read: bool = False   # populated by router, not a DB column
 
     model_config = {"from_attributes": True}
 

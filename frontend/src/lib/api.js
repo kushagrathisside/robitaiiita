@@ -47,6 +47,8 @@ export const authApi = {
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
     }),
   me: () => api.get("/api/auth/me"),
+  changePassword: (currentPassword, newPassword) =>
+    api.post("/api/auth/change-password", { current_password: currentPassword, new_password: newPassword }),
 };
 
 export const membersApi = {
@@ -63,26 +65,78 @@ export const profileApi = {
     fd.append("file", file);
     return api.post("/api/profile/me/avatar", fd, { headers: { "Content-Type": "multipart/form-data" } });
   },
+  getFacultyProfile: (userId) => api.get(`/api/profile/${userId}/faculty`),
+  updateMyFacultyProfile: (data) => api.put("/api/profile/me/faculty", data),
+  getAlumniProfile: (userId) => api.get(`/api/profile/${userId}/alumni`),
+  updateMyAlumniProfile: (data) => api.put("/api/profile/me/alumni", data),
+};
+
+export const publicationsApi = {
+  list: (userId) => api.get("/api/publications", { params: { user_id: userId } }),
+  create: (data) => api.post("/api/publications", data),
+  update: (id, data) => api.patch(`/api/publications/${id}`, data),
+  delete: (id) => api.delete(`/api/publications/${id}`),
+};
+
+export const achievementsApi = {
+  list: (userId) => api.get("/api/achievements", { params: { user_id: userId } }),
+  create: (data) => api.post("/api/achievements", data),
+  update: (id, data) => api.patch(`/api/achievements/${id}`, data),
+  delete: (id) => api.delete(`/api/achievements/${id}`),
+};
+
+export const projectsApi = {
+  list: (groupId) => api.get("/api/projects", { params: { research_group_id: groupId } }),
+  create: (data) => api.post("/api/projects", data),
+  update: (id, data) => api.patch(`/api/projects/${id}`, data),
+  delete: (id) => api.delete(`/api/projects/${id}`),
+  addMember: (projectId, userId) => api.post(`/api/projects/${projectId}/members/${userId}`),
+  removeMember: (projectId, userId) => api.delete(`/api/projects/${projectId}/members/${userId}`),
+};
+
+export const groupUpdatesApi = {
+  list: (groupId) => api.get("/api/group-updates", { params: { research_group_id: groupId } }),
+  create: (data) => api.post("/api/group-updates", data),
+  update: (id, data) => api.patch(`/api/group-updates/${id}`, data),
+};
+
+export const pageContentApi = {
+  list: (section) => api.get("/api/page-content", { params: section ? { section } : {} }),
+  get: (slug) => api.get(`/api/page-content/${slug}`),
+  update: (slug, data) => api.patch(`/api/page-content/${slug}`, data),
+};
+
+export const adminApi = {
+  listUsers: (params) => api.get("/api/admin/users", { params }),
+  createUser: (data) => api.post("/api/admin/users", data),
+  updateUser: (id, data) => api.patch(`/api/admin/users/${id}`, data),
+  resetPassword: (id, newPassword) =>
+    api.post(`/api/admin/users/${id}/reset-password`, null, { params: { new_password: newPassword } }),
 };
 
 /**
- * Converts a backend avatar_path (absolute disk path like /data/uploads/avatars/u001.jpg)
- * to a URL served by the backend's /uploads static mount.
+ * Resolve an avatar_path (relative storage key) to a URL.
+ * For local storage it uses the auth-gated /api/files/ endpoint.
  */
-export function avatarUrl(avatarPath, uploadDir = "/data/uploads") {
+export function avatarUrl(avatarPath) {
   if (!avatarPath) return null;
-  const rel = avatarPath.replace(uploadDir, "").replace(/\\/g, "/");
-  return `${BASE_URL}/uploads${rel}`;
+  const key = avatarPath.replace(/^\/+/, "");
+  return `${BASE_URL}/api/files/${key}`;
 }
 
 export const researchGroupsApi = {
   list: () => api.get("/api/research-groups"),
   get: (id) => api.get(`/api/research-groups/${id}`),
+  update: (id, data) => api.patch(`/api/research-groups/${id}`, data),
 };
 
 export const noticesApi = {
   list: (params) => api.get("/api/notices", { params }),
+  create: (data) => api.post("/api/notices", data),
+  update: (id, data) => api.patch(`/api/notices/${id}`, data),
+  delete: (id) => api.delete(`/api/notices/${id}`),
   markRead: (id) => api.post(`/api/notices/${id}/read`),
+  markUnread: (id) => api.delete(`/api/notices/${id}/read`),
 };
 
 export const resourcesApi = {
@@ -90,11 +144,15 @@ export const resourcesApi = {
   upload: (formData) =>
     api.post("/api/resources", formData, { headers: { "Content-Type": "multipart/form-data" } }),
   download: (id) => api.get(`/api/resources/${id}/download`, { responseType: "blob" }),
+  delete: (id) => api.delete(`/api/resources/${id}`),
 };
 
 export const newsApi = {
   list: (params) => api.get("/api/news", { params }),
   get: (id) => api.get(`/api/news/${id}`),
+  create: (data) => api.post("/api/news", data),
+  update: (id, data) => api.patch(`/api/news/${id}`, data),
+  delete: (id) => api.delete(`/api/news/${id}`),
 };
 
 export default api;

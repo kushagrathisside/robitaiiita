@@ -1,6 +1,6 @@
 import enum
 from datetime import datetime
-from sqlalchemy import String, DateTime, Enum, func, Boolean, Text, JSON
+from sqlalchemy import String, DateTime, Enum, func, Boolean, Text
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.dialects.postgresql import ARRAY
 from app.database import Base
@@ -8,10 +8,12 @@ from app.database import Base
 
 class UserRole(str, enum.Enum):
     student = "Student"
+    alumni = "Alumni"
+    faculty = "Faculty"
     research_group_lead = "Research Group Lead"
     management_committee = "Management Committee"
-    president = "President"
     moderator = "Moderator"
+    cir_head = "CIR Head"   # renamed from president
     admin = "Admin"
 
 
@@ -40,7 +42,4 @@ class User(Base):
     github_url: Mapped[str | None] = mapped_column(String(256))
     linkedin_url: Mapped[str | None] = mapped_column(String(256))
     portfolio_url: Mapped[str | None] = mapped_column(String(256))
-    # Each item: {title, venue, year, url, authors}
-    publications: Mapped[list | None] = mapped_column(JSON, default=list)
-    # Each item: {title, date, description}
-    achievements: Mapped[list | None] = mapped_column(JSON, default=list)
+    # publications and achievements are now in separate normalised tables

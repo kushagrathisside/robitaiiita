@@ -32,6 +32,7 @@ import PeopleDirectory from "./pages/portal/PeopleDirectory";
 import NoticeBoard from "./pages/portal/NoticeBoard";
 import MyProfile from "./pages/portal/MyProfile";
 import Settings from "./pages/portal/Settings";
+import AdminPanel from "./pages/portal/AdminPanel";
 
 export default function App() {
   return (
@@ -67,6 +68,7 @@ export default function App() {
               <Route path="/portal/notices" element={<NoticeBoard />} />
               <Route path="/portal/profile" element={<MyProfile />} />
               <Route path="/portal/settings" element={<Settings />} />
+              <Route path="/portal/admin" element={<AdminPanel />} />
             </Route>
 
             <Route path="*" element={<NotFound />} />

@@ -1,82 +1,76 @@
-// Recent News page — searchable list of news articles.
-import { useState, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Search, Calendar, User } from "lucide-react";
+import { Calendar, ArrowRight } from "lucide-react";
 import PageHero from "../../components/ui/PageHero";
 import Badge from "../../components/ui/Badge";
-import { news } from "../../data/news";
+import { newsApi } from "../../lib/api";
+import { SkeletonCard } from "../../components/ui/Skeleton";
 
 const categoryVariant = {
-  "Guest Lecture": "blue",
-  Workshop: "teal",
-  Competition: "amber",
-  Announcement: "gray",
+  Achievement: "teal", Event: "blue", Workshop: "amber",
+  Publication: "teal", Announcement: "blue", "Guest Lecture": "gray",
+  Competition: "amber", Other: "gray",
 };
 
-export function RecentNews() {
-  const [search, setSearch] = useState("");
+const CATEGORIES = ["All", "Achievement", "Event", "Workshop", "Publication", "Announcement", "Competition", "Other"];
 
-  const filtered = useMemo(
-    () => news.filter((n) => n.title.toLowerCase().includes(search.toLowerCase())),
-    [search]
-  );
+export function RecentNews() {
+  const [articles, setArticles] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState("All");
+
+  useEffect(() => {
+    newsApi.list({ limit: 50 })
+      .then((r) => setArticles(r.data))
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  const filtered = filter === "All" ? articles : articles.filter((a) => a.category === filter);
 
   return (
-    <div className="bg-primary min-h-screen">
-      <PageHero
-        title="Recent News"
-        subtitle="Updates, announcements, and highlights from the Center for Intelligent Robotics."
-        crumbs={[{ label: "Recent News" }]}
-      />
-
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        {/* Search */}
-        <div className="relative mb-8">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search news..."
-            className="w-full bg-surface border border-border rounded-xl pl-10 pr-4 py-3 text-sm text-light focus:outline-none focus:border-accent transition-colors"
-          />
+    <div>
+      <PageHero title="News & Announcements" subtitle="Latest updates from the Centre for Intelligent Robotics." />
+      <div className="max-w-7xl mx-auto px-6 py-12 space-y-8">
+        <div className="flex flex-wrap gap-2">
+          {CATEGORIES.map((c) => (
+            <button key={c} onClick={() => setFilter(c)}
+              className={`px-4 py-1.5 rounded-full text-xs font-medium border transition-all
+                ${filter === c ? "bg-accent/10 border-accent/40 text-accent" : "border-border text-muted hover:text-light"}`}>
+              {c}
+            </button>
+          ))}
         </div>
 
-        {filtered.length === 0 ? (
-          <div className="text-center py-20">
-            <Search size={40} className="text-muted mx-auto mb-4" />
-            <p className="text-light font-semibold">No articles found</p>
+        {loading ? (
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {Array(3).fill(0).map((_, i) => <SkeletonCard key={i} />)}
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="text-center py-16 bg-surface border border-border rounded-xl">
+            <p className="text-muted">No articles in this category.</p>
           </div>
         ) : (
-          <div className="flex flex-col gap-5">
-            {filtered.map((item) => (
-              <article
-                key={item.id}
-                className="bg-surface border border-border rounded-xl p-6 hover:border-accent/40 transition-all duration-200"
-              >
-                <div className="flex flex-wrap items-center gap-3 mb-3">
-                  <Badge variant={categoryVariant[item.category] || "gray"}>{item.category}</Badge>
-                  <span className="flex items-center gap-1.5 text-muted text-xs">
-                    <Calendar size={12} />
-                    {item.date}
-                  </span>
-                  <span className="flex items-center gap-1.5 text-muted text-xs">
-                    <User size={12} />
-                    {item.author}
-                  </span>
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filtered.map((a) => (
+              <div key={a.id} className="bg-surface border border-border rounded-xl overflow-hidden hover:border-accent/40 transition-colors flex flex-col">
+                <div className="h-36 bg-gradient-to-br from-accent/10 to-blue-500/10 flex items-center justify-center">
+                  <Badge variant={categoryVariant[a.category] || "gray"}>{a.category}</Badge>
                 </div>
-                <Link to={`/news/${item.id}`}>
-                  <h2 className="font-heading font-semibold text-light text-lg leading-snug hover:text-accent transition-colors mb-2">
-                    {item.title}
-                  </h2>
-                </Link>
-                <p className="text-muted text-sm leading-relaxed mb-4 line-clamp-2">{item.excerpt}</p>
-                <Link
-                  to={`/news/${item.id}`}
-                  className="text-accent text-sm font-medium hover:underline"
-                >
-                  Read More →
-                </Link>
-              </article>
+                <div className="p-5 flex flex-col flex-1">
+                  <h3 className="text-light font-semibold text-sm leading-snug line-clamp-2 flex-1">{a.title}</h3>
+                  <p className="text-muted text-xs mt-2 line-clamp-2 leading-relaxed">{a.excerpt}</p>
+                  <div className="flex items-center justify-between mt-4">
+                    <div className="flex items-center gap-1.5 text-muted text-xs">
+                      <Calendar size={11} />
+                      {a.published_date ? new Date(a.published_date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—"}
+                    </div>
+                    <Link to={`/news/${a.id}`} className="flex items-center gap-1 text-accent text-xs hover:underline">
+                      Read more <ArrowRight size={11} />
+                    </Link>
+                  </div>
+                </div>
+              </div>
             ))}
           </div>
         )}

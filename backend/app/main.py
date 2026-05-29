@@ -12,7 +12,10 @@ from slowapi.middleware import SlowAPIMiddleware
 from app.config import settings
 from app.dependencies import ActiveUser
 from app.limiter import limiter
-from app.routers import auth, members, news, notices, profile, research_groups, resources
+from app.routers import (
+    auth, members, news, notices, profile, research_groups, resources,
+    publications, achievements, projects, group_updates, page_content, admin,
+)
 from app.storage import storage, LocalStorage
 
 logger = logging.getLogger("robita")
@@ -86,6 +89,12 @@ app.include_router(notices.router)
 app.include_router(resources.router)
 app.include_router(news.router)
 app.include_router(profile.router)
+app.include_router(publications.router)
+app.include_router(achievements.router)
+app.include_router(projects.router)
+app.include_router(group_updates.router)
+app.include_router(page_content.router)
+app.include_router(admin.router)
 
 
 # ── Authenticated static file serving (local storage only) ────────────────────

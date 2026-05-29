@@ -30,8 +30,10 @@ class MemberOut(BaseModel):
     program: str | None
     batch: str | None
     research_group_id: str | None
-    role: str
+    role_in_group: str          # 'lead' | 'member'
+    system_role: str            # UserRole value
     joined_date: datetime | None
+    avatar_path: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -43,6 +45,45 @@ async def _adjust_member_count(db, group_id: str, delta: int) -> None:
         group.member_count = max(0, (group.member_count or 0) + delta)
 
 
+async def _rows_to_members(rows) -> list[MemberOut]:
+    """Convert JOIN result rows (RowMapping) into MemberOut objects."""
+    out = []
+    for r in rows:
+        out.append(MemberOut(
+            id=r["id"],
+            user_id=r["user_id"],
+            name=r["name"],
+            email=r["email"],
+            program=r["program"],
+            batch=r["batch"],
+            research_group_id=r["research_group_id"],
+            role_in_group=r["role_in_group"],
+            system_role=r["system_role"],
+            joined_date=r["joined_date"],
+            avatar_path=r["avatar_path"],
+        ))
+    return out
+
+
+def _member_select():
+    return (
+        select(
+            Member.id,
+            Member.user_id,
+            Member.research_group_id,
+            Member.role_in_group,
+            Member.joined_date,
+            User.name,
+            User.email,
+            User.program,
+            User.batch,
+            User.role.label("system_role"),
+            User.avatar_path,
+        )
+        .join(User, Member.user_id == User.id, isouter=True)
+    )
+
+
 @router.get("", response_model=list[MemberOut])
 async def list_members(
     db: DB,
@@ -51,14 +92,14 @@ async def list_members(
     skip: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ):
-    q = select(Member)
+    q = _member_select()
     if research_group_id:
         q = q.where(Member.research_group_id == research_group_id)
     if batch:
-        q = q.where(Member.batch == batch)
-    q = q.order_by(Member.name).offset(skip).limit(limit)
+        q = q.where(User.batch == batch)
+    q = q.order_by(User.name).offset(skip).limit(limit)
     result = await db.execute(q)
-    return result.scalars().all()
+    return await _rows_to_members(result.mappings().all())
 
 
 @router.get("/me", response_model=UserOut)
@@ -92,15 +133,12 @@ async def invite_member(
     if existing.scalar_one_or_none():
         raise HTTPException(status.HTTP_409_CONFLICT, detail="User is already in this group")
 
+    role_in_group = "lead" if target_user.role == UserRole.research_group_lead else "member"
     member = Member(
         id=str(uuid.uuid4()),
         user_id=target_user.id,
-        name=target_user.name,
-        email=target_user.email,
-        program=target_user.program,
-        batch=target_user.batch,
         research_group_id=target_group_id,
-        role=target_user.role.value,
+        role_in_group=role_in_group,
         joined_date=datetime.utcnow(),
     )
     if not target_user.research_group_id:
@@ -115,8 +153,13 @@ async def invite_member(
         detail={"group_id": target_group_id, "email": body.email},
     )
     await db.commit()
-    await db.refresh(member)
-    return member
+
+    # Fetch the newly created member with user data
+    rows = await db.execute(
+        _member_select().where(Member.id == member.id)
+    )
+    members = await _rows_to_members(rows.mappings().all())
+    return members[0]
 
 
 @router.delete("/{member_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -135,7 +178,7 @@ async def remove_member(
         db,
         actor_id=current_user.id, actor_name=current_user.name,
         action="member.remove", target_type="member", target_id=member.user_id,
-        detail={"group_id": group_id, "name": member.name},
+        detail={"group_id": group_id},
     )
     await db.delete(member)
     if group_id:

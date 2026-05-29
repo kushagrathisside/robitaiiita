@@ -27,8 +27,14 @@ class Permission(StrEnum):
     RESOURCE_UPLOAD = auto()
     RESOURCE_DELETE = auto()
 
+    # Projects
+    PROJECT_MANAGE = auto()   # create / edit / delete projects in own group
+
     # Profile
     PROFILE_EDIT_ANY = auto()
+
+    # CMS page content
+    CONTENT_EDIT = auto()     # edit page_content blocks (CIR Head + Admin)
 
     # Users
     USER_MANAGE = auto()
@@ -37,16 +43,34 @@ class Permission(StrEnum):
 _S = frozenset
 
 ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
+    # Alumni: portal login + own profile edit only
+    UserRole.alumni: _S([]),
+
+    # Students: read notices
     UserRole.student: _S([
         Permission.NOTICE_READ,
     ]),
+
+    # Faculty: share resources, post news, read notices
+    UserRole.faculty: _S([
+        Permission.NOTICE_READ,
+        Permission.RESOURCE_UPLOAD,
+        Permission.RESOURCE_DELETE,   # scope-checked (own)
+        Permission.NEWS_CREATE,
+        Permission.NEWS_UPDATE,       # scope-checked (own)
+    ]),
+
+    # Research Group Lead: full group management
     UserRole.research_group_lead: _S([
         Permission.NOTICE_READ,
         Permission.RESOURCE_UPLOAD,
-        Permission.RESOURCE_DELETE,   # scope-checked in router (own only)
-        Permission.GROUP_UPDATE,      # scope-checked in router (own group only)
-        Permission.MEMBER_INVITE,     # scope-checked in router (own group only)
+        Permission.RESOURCE_DELETE,   # scope-checked (own)
+        Permission.GROUP_UPDATE,      # scope-checked (own group)
+        Permission.MEMBER_INVITE,     # scope-checked (own group)
+        Permission.PROJECT_MANAGE,    # scope-checked (own group)
     ]),
+
+    # Management Committee: notices + news + resources
     UserRole.management_committee: _S([
         Permission.NOTICE_READ,
         Permission.NOTICE_CREATE,
@@ -56,6 +80,8 @@ ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
         Permission.RESOURCE_UPLOAD,
         Permission.RESOURCE_DELETE,   # scope-checked (own)
     ]),
+
+    # Moderator: full content management, no member/user management
     UserRole.moderator: _S([
         Permission.NOTICE_READ,
         Permission.NOTICE_CREATE,
@@ -67,8 +93,11 @@ ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
         Permission.RESOURCE_UPLOAD,
         Permission.RESOURCE_DELETE,
         Permission.GROUP_UPDATE,
+        Permission.PROJECT_MANAGE,
     ]),
-    UserRole.president: _S([
+
+    # CIR Head: everything except user account management
+    UserRole.cir_head: _S([
         Permission.NOTICE_READ,
         Permission.NOTICE_CREATE,
         Permission.NOTICE_UPDATE,
@@ -82,12 +111,20 @@ ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
         Permission.MEMBER_INVITE,
         Permission.MEMBER_REMOVE,
         Permission.MEMBER_PROMOTE,
+        Permission.PROJECT_MANAGE,
+        Permission.PROFILE_EDIT_ANY,
+        Permission.CONTENT_EDIT,
     ]),
-    UserRole.admin: _S([p for p in Permission]),  # all permissions
+
+    # Admin: all permissions
+    UserRole.admin: _S([p for p in Permission]),
 }
 
 # Roles that bypass scope checks (own-group, own-record restrictions)
-ELEVATED_ROLES = frozenset([UserRole.moderator, UserRole.president, UserRole.admin])
+ELEVATED_ROLES = frozenset([UserRole.moderator, UserRole.cir_head, UserRole.admin])
+
+# Roles that can edit any content without scope restriction
+CONTENT_ADMIN_ROLES = frozenset([UserRole.cir_head, UserRole.admin])
 
 
 def has_permission(role: UserRole, perm: Permission) -> bool:
@@ -100,7 +137,7 @@ def assert_permission(role: UserRole, perm: Permission) -> None:
 
 
 def assert_group_scope(user, group_id: str) -> None:
-    """Elevated roles pass. RG lead only if it's their own group."""
+    """Elevated roles pass. RG Lead only if it's their own group."""
     if user.role in ELEVATED_ROLES:
         return
     if user.role == UserRole.research_group_lead and user.research_group_id == group_id:

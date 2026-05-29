@@ -1,121 +1,20 @@
-// Research Group Space — tabbed view with overview, projects, members, updates, resources.
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { Plus, ChevronDown, ChevronUp, Upload, FileText, UserPlus, Trash2 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import { membersApi } from "../../lib/api";
-import { researchGroups } from "../../data/researchGroups";
-import { members } from "../../data/members";
-import { portalResources } from "../../data/portalResources";
+import { membersApi, researchGroupsApi, projectsApi, groupUpdatesApi, resourcesApi, avatarUrl } from "../../lib/api";
 import Badge from "../../components/ui/Badge";
 import Avatar from "../../components/ui/Avatar";
 import Modal from "../../components/ui/Modal";
+import Button from "../../components/ui/Button";
 import { useToast } from "../../components/ui/Toast";
-import { usePermission } from "../../hooks/usePermission";
+import { SkeletonCard } from "../../components/ui/Skeleton";
 
-const USE_MOCK = !import.meta.env.VITE_API_URL;
+const CAN_INVITE = ["Research Group Lead", "CIR Head", "Moderator", "Admin"];
+const CAN_REMOVE = ["CIR Head", "Admin"];
+const CAN_MANAGE = ["Research Group Lead", "CIR Head", "Moderator", "Admin"];
 
-const placeholderProjects = [
-  { id: "p1", name: "Gesture Recognition Dataset v2", desc: "Building a culturally-aware ISL gesture dataset.", status: "Active", members: 3 },
-  { id: "p2", name: "Emotion-Aware HRI Controller", desc: "Real-time emotion detection for adaptive robot behavior.", status: "Active", members: 4 },
-  { id: "p3", name: "HRIRA Extension — Multi-user Tracking", desc: "Extending HRIRA to support simultaneous multi-user sessions.", status: "Paused", members: 2 },
-];
-
-const pastUpdates = [
-  { id: "u1", month: "January 2025", summary: "Completed Phase 1 of gesture dataset collection. Started model training pipeline.", submitted: "Feb 1, 2025" },
-  { id: "u2", month: "December 2024", summary: "Literature review on affective computing completed. Designed emotion detection module architecture.", submitted: "Jan 3, 2025" },
-];
-
-function InviteModal({ isOpen, onClose, groupId }) {
-  const addToast = useToast();
-  const [email, setEmail] = useState("");
-  const [loading, setLoading] = useState(false);
-
-  async function handleSubmit(e) {
-    e.preventDefault();
-    if (USE_MOCK) {
-      addToast(`Invite sent to ${email} (mock mode).`, "success");
-      setEmail("");
-      onClose();
-      return;
-    }
-    setLoading(true);
-    try {
-      await membersApi.invite({ email, research_group_id: groupId });
-      addToast(`${email} added to your research group.`, "success");
-      setEmail("");
-      onClose();
-    } catch (err) {
-      addToast(err.response?.data?.detail || "Could not add member.", "error");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Invite Member to Group">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label className="block text-muted text-xs mb-1.5">Member Email (must have an account)</label>
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="member@iiita.ac.in"
-            className="w-full bg-primary border border-border rounded-lg px-3 py-2.5 text-light text-sm focus:outline-none focus:border-accent transition-colors"
-          />
-        </div>
-        <p className="text-muted text-xs">The user must already have a Robita account. Contact Admin if they don't.</p>
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full bg-accent text-primary font-semibold py-2.5 rounded-lg hover:bg-accent/90 transition-colors shadow-teal-glow disabled:opacity-60"
-        >
-          {loading ? "Adding…" : "Add to Group"}
-        </button>
-      </form>
-    </Modal>
-  );
-}
-
-function UpdateModal({ isOpen, onClose }) {
-  const addToast = useToast();
-  const [form, setForm] = useState({ summary: "", projects: "", memberCount: "", developments: "", goals: "" });
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    onClose();
-    addToast("Monthly update submitted successfully!", "success");
-  };
-
-  const ta = "w-full bg-primary border border-border rounded-lg px-3 py-2.5 text-light text-sm focus:outline-none focus:border-accent transition-colors resize-none";
-
-  return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Submit Monthly Update" maxWidth="max-w-2xl">
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {[
-          { key: "summary", label: "Summary of Progress *", placeholder: "What did your group accomplish this month?", rows: 3 },
-          { key: "projects", label: "Active Projects Update", placeholder: "Status of each active project...", rows: 3 },
-          { key: "developments", label: "Notable Developments", placeholder: "Key findings, publications, milestones...", rows: 2 },
-          { key: "goals", label: "Next Month Goals", placeholder: "What will your group focus on next month?", rows: 2 },
-        ].map(({ key, label, placeholder, rows }) => (
-          <div key={key}>
-            <label className="block text-muted text-xs mb-1.5">{label}</label>
-            <textarea required={key === "summary"} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} rows={rows} placeholder={placeholder} className={ta} />
-          </div>
-        ))}
-        <div>
-          <label className="block text-muted text-xs mb-1.5">Active Member Count</label>
-          <input value={form.memberCount} onChange={(e) => setForm({ ...form, memberCount: e.target.value })} placeholder="Number of active members" className="w-full bg-primary border border-border rounded-lg px-3 py-2.5 text-light text-sm focus:outline-none focus:border-accent transition-colors" />
-        </div>
-        <button type="submit" className="w-full bg-accent text-primary font-semibold py-2.5 rounded-lg hover:bg-accent/90 transition-colors shadow-teal-glow">
-          Submit Update
-        </button>
-      </form>
-    </Modal>
-  );
-}
+const statusVariant = { active: "teal", paused: "amber", completed: "gray" };
 
 function UpdateAccordion({ update }) {
   const [open, setOpen] = useState(false);
@@ -124,13 +23,16 @@ function UpdateAccordion({ update }) {
       <button onClick={() => setOpen((p) => !p)} className="w-full flex items-center justify-between px-5 py-4 text-left hover:bg-white/5 transition-colors">
         <div>
           <p className="text-light font-medium text-sm">{update.month}</p>
-          <p className="text-muted text-xs mt-0.5">Submitted {update.submitted}</p>
+          <p className="text-muted text-xs mt-0.5">Submitted {new Date(update.created_at).toLocaleDateString()}</p>
         </div>
         {open ? <ChevronUp size={16} className="text-muted" /> : <ChevronDown size={16} className="text-muted" />}
       </button>
       {open && (
-        <div className="px-5 pb-4 border-t border-border">
-          <p className="text-muted text-sm leading-relaxed pt-3">{update.summary}</p>
+        <div className="px-5 pb-4 border-t border-border space-y-3 pt-3">
+          <p className="text-muted text-sm leading-relaxed">{update.summary}</p>
+          {update.projects_text && <div><p className="text-muted text-xs font-medium uppercase tracking-wider mb-1">Projects</p><p className="text-muted text-sm">{update.projects_text}</p></div>}
+          {update.developments && <div><p className="text-muted text-xs font-medium uppercase tracking-wider mb-1">Developments</p><p className="text-muted text-sm">{update.developments}</p></div>}
+          {update.goals && <div><p className="text-muted text-xs font-medium uppercase tracking-wider mb-1">Next Month Goals</p><p className="text-muted text-sm">{update.goals}</p></div>}
         </div>
       )}
     </div>
@@ -140,21 +42,113 @@ function UpdateAccordion({ update }) {
 export function ResearchGroupSpace() {
   const { user } = useAuth();
   const addToast = useToast();
-  const canInvite = usePermission("member:invite");
-  const canRemove = usePermission("member:remove");
 
   const [tab, setTab] = useState("overview");
-  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [group, setGroup] = useState(null);
+  const [groupMembers, setGroupMembers] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [updates, setUpdates] = useState([]);
+  const [resources, setResources] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  // Modals
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviting, setInviting] = useState(false);
 
-  const group = researchGroups.find((g) => g.id === user?.researchGroupId);
-  const groupMembers = members.filter((m) => m.researchGroupId === user?.researchGroupId);
-  const groupResources = portalResources.filter((r) => r.researchGroupId === user?.researchGroupId);
+  const [updateOpen, setUpdateOpen] = useState(false);
+  const [updateForm, setUpdateForm] = useState({ month: "", summary: "", projects_text: "", developments: "", goals: "" });
+  const [submittingUpdate, setSubmittingUpdate] = useState(false);
 
-  if (!group) return <div className="text-center py-20 text-muted">No research group assigned to your account.</div>;
+  const [projectOpen, setProjectOpen] = useState(false);
+  const [projectForm, setProjectForm] = useState({ name: "", description: "", status: "active" });
+  const [submittingProject, setSubmittingProject] = useState(false);
 
-  const tabs = ["overview", "projects", "members", "updates", "resources"];
-  const statusVariant = { Active: "teal", Paused: "amber", Completed: "gray" };
+  const groupId = user?.research_group_id;
+
+  useEffect(() => {
+    if (!groupId) { setLoading(false); return; }
+    (async () => {
+      try {
+        const [grp, mems, projs, upds, res] = await Promise.all([
+          researchGroupsApi.get(groupId),
+          membersApi.list({ research_group_id: groupId, limit: 100 }),
+          projectsApi.list(groupId),
+          groupUpdatesApi.list(groupId),
+          resourcesApi.list({ research_group_id: groupId }),
+        ]);
+        setGroup(grp.data);
+        setGroupMembers(mems.data);
+        setProjects(projs.data);
+        setUpdates(upds.data);
+        setResources(res.data);
+      } catch { addToast("Failed to load group data", "error"); }
+      finally { setLoading(false); }
+    })();
+  }, [groupId]);
+
+  const handleInvite = async (e) => {
+    e.preventDefault();
+    setInviting(true);
+    try {
+      const res = await membersApi.invite({ email: inviteEmail, research_group_id: groupId });
+      setGroupMembers((prev) => [...prev, res.data]);
+      setGroup((g) => g ? { ...g, member_count: (g.member_count || 0) + 1 } : g);
+      addToast(`${inviteEmail} added to your research group.`, "success");
+      setInviteEmail(""); setInviteOpen(false);
+    } catch (err) { addToast(err.response?.data?.detail || "Could not add member.", "error"); }
+    finally { setInviting(false); }
+  };
+
+  const handleRemoveMember = async (memberId) => {
+    try {
+      await membersApi.remove(memberId);
+      setGroupMembers((prev) => prev.filter((m) => m.id !== memberId));
+      setGroup((g) => g ? { ...g, member_count: Math.max(0, (g.member_count || 1) - 1) } : g);
+      addToast("Member removed.", "success");
+    } catch { addToast("Failed to remove member.", "error"); }
+  };
+
+  const handleSubmitUpdate = async (e) => {
+    e.preventDefault();
+    setSubmittingUpdate(true);
+    try {
+      const res = await groupUpdatesApi.create({ ...updateForm, research_group_id: groupId });
+      setUpdates((prev) => [res.data, ...prev]);
+      addToast("Monthly update submitted!", "success");
+      setUpdateForm({ month: "", summary: "", projects_text: "", developments: "", goals: "" });
+      setUpdateOpen(false);
+    } catch (err) { addToast(err.response?.data?.detail || "Failed to submit update.", "error"); }
+    finally { setSubmittingUpdate(false); }
+  };
+
+  const handleCreateProject = async (e) => {
+    e.preventDefault();
+    setSubmittingProject(true);
+    try {
+      const res = await projectsApi.create({ ...projectForm, research_group_id: groupId });
+      setProjects((prev) => [res.data, ...prev]);
+      addToast("Project created!", "success");
+      setProjectForm({ name: "", description: "", status: "active" }); setProjectOpen(false);
+    } catch (err) { addToast(err.response?.data?.detail || "Failed to create project.", "error"); }
+    finally { setSubmittingProject(false); }
+  };
+
+  const canInvite = CAN_INVITE.includes(user?.role);
+  const canRemove = CAN_REMOVE.includes(user?.role);
+  const canManage = CAN_MANAGE.includes(user?.role);
+
+  const inp = "w-full bg-primary border border-border rounded-lg px-3 py-2.5 text-light text-sm focus:outline-none focus:border-accent transition-colors";
+
+  if (loading) {
+    return <div className="space-y-4"><SkeletonCard /><SkeletonCard /></div>;
+  }
+
+  if (!groupId || !group) {
+    return <div className="text-center py-20 text-muted">No research group assigned to your account.</div>;
+  }
+
+  const TABS = ["overview", "projects", "members", "updates", "resources"];
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
@@ -163,14 +157,14 @@ export function ResearchGroupSpace() {
         <div className="flex items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-3 mb-2">
-              <Badge variant="teal">{group.shortName}</Badge>
-              <Badge variant="green">Active</Badge>
+              <Badge variant="teal">{group.short_name}</Badge>
+              <Badge variant="green">{group.status}</Badge>
             </div>
             <h2 className="text-2xl font-heading font-bold text-light">{group.name}</h2>
             <p className="text-muted text-sm mt-1">Supervised by {group.supervisor}</p>
           </div>
           <div className="text-right text-sm text-muted">
-            <p>{group.memberCount} members</p>
+            <p>{group.member_count} members</p>
             <p>Formed {group.formed}</p>
           </div>
         </div>
@@ -178,22 +172,16 @@ export function ResearchGroupSpace() {
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-border pb-3">
-        {tabs.map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
+        {TABS.map((t) => (
+          <button key={t} onClick={() => setTab(t)}
             className={`px-4 py-2 rounded-lg text-sm font-medium capitalize transition-all
-              ${tab === t
-                ? "bg-accent/10 text-accent border border-accent/40"
-                : "text-muted hover:text-light"
-              }`}
-          >
+              ${tab === t ? "bg-accent/10 text-accent border border-accent/40" : "text-muted hover:text-light"}`}>
             {t}
           </button>
         ))}
       </div>
 
-      {/* Tab content */}
+      {/* ── Overview ── */}
       {tab === "overview" && (
         <div className="space-y-4">
           <div className="bg-surface border border-border rounded-xl p-6">
@@ -202,140 +190,207 @@ export function ResearchGroupSpace() {
           </div>
           <div className="grid sm:grid-cols-3 gap-4">
             {[
-              { label: "Group Lead", value: group.lead.name, sub: `Batch ${group.lead.batch}` },
+              { label: "Group Lead", value: group.lead_name || "—", sub: group.lead_batch ? `Batch ${group.lead_batch}` : "" },
               { label: "Supervisor", value: group.supervisor, sub: "Faculty" },
               { label: "Domain", value: group.domain, sub: `Formed ${group.formed}` },
             ].map(({ label, value, sub }) => (
               <div key={label} className="bg-surface border border-border rounded-xl p-4">
                 <p className="text-muted text-xs mb-1">{label}</p>
                 <p className="text-light font-semibold text-sm">{value}</p>
-                <p className="text-muted text-xs mt-0.5">{sub}</p>
+                {sub && <p className="text-muted text-xs mt-0.5">{sub}</p>}
               </div>
             ))}
           </div>
-          <div className="bg-surface border border-border rounded-xl p-6">
-            <h3 className="font-heading font-semibold text-light mb-3">Research Keywords</h3>
-            <div className="flex flex-wrap gap-2">
-              {group.tags.map((tag) => (
-                <span key={tag} className="bg-accent/10 text-accent text-xs px-3 py-1.5 rounded-full border border-accent/20">{tag}</span>
-              ))}
+          {group.tags?.length > 0 && (
+            <div className="bg-surface border border-border rounded-xl p-6">
+              <h3 className="font-heading font-semibold text-light mb-3">Research Keywords</h3>
+              <div className="flex flex-wrap gap-2">
+                {group.tags.map((tag) => (
+                  <span key={tag} className="bg-accent/10 text-accent text-xs px-3 py-1.5 rounded-full border border-accent/20">{tag}</span>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
 
+      {/* ── Projects ── */}
       {tab === "projects" && (
         <div className="space-y-4">
-          <div className="flex justify-end">
-            <button
-              onClick={() => addToast("Add project feature coming soon!", "info")}
-              className="flex items-center gap-2 bg-accent text-primary font-semibold px-4 py-2 rounded-lg text-sm hover:bg-accent/90 transition-colors"
-            >
-              <Plus size={14} /> Add Project
-            </button>
-          </div>
-          {placeholderProjects.map((proj) => (
+          {canManage && (
+            <div className="flex justify-end">
+              <Button variant="primary" size="sm" onClick={() => setProjectOpen(true)}>
+                <Plus size={14} /> Add Project
+              </Button>
+            </div>
+          )}
+          {projects.length === 0 ? (
+            <div className="text-center py-12 bg-surface border border-dashed border-border rounded-xl">
+              <p className="text-muted">No projects yet.</p>
+            </div>
+          ) : projects.map((proj) => (
             <div key={proj.id} className="bg-surface border border-border rounded-xl p-5 flex items-start justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <h3 className="text-light font-semibold text-sm">{proj.name}</h3>
                   <Badge variant={statusVariant[proj.status] || "gray"}>{proj.status}</Badge>
                 </div>
-                <p className="text-muted text-sm">{proj.desc}</p>
-                <p className="text-muted text-xs mt-2">{proj.members} member{proj.members !== 1 ? "s" : ""} assigned</p>
+                {proj.description && <p className="text-muted text-sm">{proj.description}</p>}
               </div>
             </div>
           ))}
         </div>
       )}
 
+      {/* ── Members ── */}
       {tab === "members" && (
         <div className="space-y-4">
           {canInvite && (
             <div className="flex justify-end">
-              <button
-                onClick={() => setInviteOpen(true)}
-                className="flex items-center gap-2 bg-accent text-primary font-semibold px-4 py-2 rounded-lg text-sm hover:bg-accent/90 transition-colors shadow-teal-glow"
-              >
+              <Button variant="primary" size="sm" onClick={() => setInviteOpen(true)}>
                 <UserPlus size={14} /> Invite Member
-              </button>
+              </Button>
             </div>
           )}
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {groupMembers.map((m) => {
-              const profileId = m.user_id || m.id;
-              return (
+            {groupMembers.map((m) => (
               <div key={m.id} className="bg-surface border border-border rounded-xl p-5 flex items-center gap-4">
-                <Link to={`/members/students/${profileId}`} className="flex-shrink-0">
-                  <Avatar name={m.name} size="md" role={m.role} />
+                <Link to={`/members/students/${m.user_id}`} className="flex-shrink-0">
+                  <Avatar name={m.name} image={avatarUrl(m.avatar_path)} size="md" role={m.system_role} />
                 </Link>
                 <div className="flex-1 min-w-0">
-                  <Link to={`/members/students/${profileId}`}
+                  <Link to={`/members/students/${m.user_id}`}
                     className="text-light font-medium text-sm hover:text-accent transition-colors truncate block">
                     {m.name}
                   </Link>
-                  <p className="text-muted text-xs">Batch {m.batch}</p>
-                  <Badge variant={m.role === "Research Group Lead" ? "teal" : "gray"} className="mt-1.5">
-                    {m.role === "Research Group Lead" ? "Lead" : "Member"}
+                  {m.batch && <p className="text-muted text-xs">Batch {m.batch}</p>}
+                  <Badge variant={m.role_in_group === "lead" ? "teal" : "gray"} className="mt-1.5">
+                    {m.role_in_group === "lead" ? "Lead" : "Member"}
                   </Badge>
                 </div>
-                {canRemove && m.role !== "Research Group Lead" && (
-                  <button
-                    onClick={() => addToast("Remove member: confirm in modal (coming soon)", "info")}
-                    className="text-muted hover:text-red-400 transition-colors flex-shrink-0"
-                    title="Remove member"
-                  >
+                {canRemove && m.role_in_group !== "lead" && (
+                  <button onClick={() => handleRemoveMember(m.id)}
+                    className="text-muted hover:text-red-400 transition-colors flex-shrink-0">
                     <Trash2 size={14} />
                   </button>
                 )}
               </div>
-            );})}
+            ))}
           </div>
         </div>
       )}
 
+      {/* ── Updates ── */}
       {tab === "updates" && (
         <div className="space-y-4">
-          <div className="flex justify-end">
-            <button
-              onClick={() => setUpdateModalOpen(true)}
-              className="flex items-center gap-2 bg-accent text-primary font-semibold px-4 py-2 rounded-lg text-sm hover:bg-accent/90 transition-colors"
-            >
-              <Plus size={14} /> Submit Update
-            </button>
-          </div>
-          {pastUpdates.map((u) => <UpdateAccordion key={u.id} update={u} />)}
+          {canManage && (
+            <div className="flex justify-end">
+              <Button variant="primary" size="sm" onClick={() => setUpdateOpen(true)}>
+                <Plus size={14} /> Submit Update
+              </Button>
+            </div>
+          )}
+          {updates.length === 0 ? (
+            <div className="text-center py-12 bg-surface border border-dashed border-border rounded-xl">
+              <p className="text-muted">No monthly updates submitted yet.</p>
+            </div>
+          ) : updates.map((u) => <UpdateAccordion key={u.id} update={u} />)}
         </div>
       )}
 
+      {/* ── Resources ── */}
       {tab === "resources" && (
         <div className="space-y-4">
-          <div className="flex justify-end">
-            <button
-              onClick={() => addToast("Upload resource feature coming soon!", "info")}
-              className="flex items-center gap-2 bg-accent text-primary font-semibold px-4 py-2 rounded-lg text-sm hover:bg-accent/90 transition-colors"
-            >
-              <Upload size={14} /> Upload to Group
-            </button>
-          </div>
-          {groupResources.length === 0 ? (
+          {resources.length === 0 ? (
             <div className="text-center py-12 bg-surface border border-dashed border-border rounded-xl">
               <FileText size={32} className="text-muted mx-auto mb-3" />
               <p className="text-light font-semibold">No group resources yet</p>
             </div>
           ) : (
-            groupResources.map((r) => (
+            resources.map((r) => (
               <div key={r.id} className="bg-surface border border-border rounded-xl p-5">
                 <p className="text-light font-medium text-sm">{r.title}</p>
-                <p className="text-muted text-xs mt-1">{r.date} · {r.size}</p>
+                <p className="text-muted text-xs mt-1">{new Date(r.created_at).toLocaleDateString()} · {r.uploaded_by_name}</p>
               </div>
             ))
           )}
         </div>
       )}
 
-      <UpdateModal isOpen={updateModalOpen} onClose={() => setUpdateModalOpen(false)} />
-      <InviteModal isOpen={inviteOpen} onClose={() => setInviteOpen(false)} groupId={group?.id} />
+      {/* Invite modal */}
+      <Modal open={inviteOpen} onClose={() => setInviteOpen(false)} title="Invite Member to Group">
+        <form onSubmit={handleInvite} className="space-y-4">
+          <div>
+            <label className="block text-muted text-xs mb-1.5">Member Email (must have a Robita account)</label>
+            <input type="email" required value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)}
+              placeholder="member@iiita.ac.in" className={inp} />
+          </div>
+          <p className="text-muted text-xs">Contact Admin if the user doesn't have an account yet.</p>
+          <Button variant="primary" size="md" type="submit" disabled={inviting} className="w-full">
+            {inviting ? "Adding…" : "Add to Group"}
+          </Button>
+        </form>
+      </Modal>
+
+      {/* Submit update modal */}
+      <Modal open={updateOpen} onClose={() => setUpdateOpen(false)} title="Submit Monthly Update">
+        <form onSubmit={handleSubmitUpdate} className="space-y-4">
+          <div>
+            <label className="block text-muted text-xs mb-1.5">Month (YYYY-MM) *</label>
+            <input required value={updateForm.month} onChange={(e) => setUpdateForm((f) => ({ ...f, month: e.target.value }))}
+              placeholder="2025-02" className={inp} pattern="\d{4}-(?:0[1-9]|1[0-2])" />
+          </div>
+          {[
+            { key: "summary", label: "Summary *", rows: 3, placeholder: "What did your group accomplish?" },
+            { key: "projects_text", label: "Projects Update", rows: 2, placeholder: "Status of active projects..." },
+            { key: "developments", label: "Notable Developments", rows: 2, placeholder: "Key findings, publications..." },
+            { key: "goals", label: "Next Month Goals", rows: 2, placeholder: "What will your group focus on?" },
+          ].map(({ key, label, rows, placeholder }) => (
+            <div key={key}>
+              <label className="block text-muted text-xs mb-1.5">{label}</label>
+              <textarea required={key === "summary"} value={updateForm[key]}
+                onChange={(e) => setUpdateForm((f) => ({ ...f, [key]: e.target.value }))}
+                rows={rows} placeholder={placeholder} className={inp + " resize-none"} />
+            </div>
+          ))}
+          <div className="flex gap-3 justify-end">
+            <Button variant="secondary" size="sm" type="button" onClick={() => setUpdateOpen(false)}>Cancel</Button>
+            <Button variant="primary" size="sm" type="submit" disabled={submittingUpdate}>
+              {submittingUpdate ? "Submitting…" : "Submit Update"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Create project modal */}
+      <Modal open={projectOpen} onClose={() => setProjectOpen(false)} title="Create Project">
+        <form onSubmit={handleCreateProject} className="space-y-4">
+          <div>
+            <label className="block text-muted text-xs mb-1.5">Project Name *</label>
+            <input required value={projectForm.name} onChange={(e) => setProjectForm((f) => ({ ...f, name: e.target.value }))}
+              placeholder="Project name" className={inp} />
+          </div>
+          <div>
+            <label className="block text-muted text-xs mb-1.5">Description</label>
+            <textarea value={projectForm.description} onChange={(e) => setProjectForm((f) => ({ ...f, description: e.target.value }))}
+              rows={3} className={inp + " resize-none"} />
+          </div>
+          <div>
+            <label className="block text-muted text-xs mb-1.5">Status</label>
+            <select value={projectForm.status} onChange={(e) => setProjectForm((f) => ({ ...f, status: e.target.value }))} className={inp + " cursor-pointer"}>
+              <option value="active">Active</option>
+              <option value="paused">Paused</option>
+              <option value="completed">Completed</option>
+            </select>
+          </div>
+          <div className="flex gap-3 justify-end">
+            <Button variant="secondary" size="sm" type="button" onClick={() => setProjectOpen(false)}>Cancel</Button>
+            <Button variant="primary" size="sm" type="submit" disabled={submittingProject}>
+              {submittingProject ? "Creating…" : "Create Project"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

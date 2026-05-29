@@ -1,83 +1,66 @@
-// News detail page — full article view with related news.
+import { useState, useEffect } from "react";
 import { Link, useParams, Navigate } from "react-router-dom";
 import { ArrowLeft, Calendar, User } from "lucide-react";
-import PageHero from "../../components/ui/PageHero";
 import Badge from "../../components/ui/Badge";
-import { news } from "../../data/news";
+import { newsApi } from "../../lib/api";
 
 const categoryVariant = {
-  "Guest Lecture": "blue",
-  Workshop: "teal",
-  Competition: "amber",
-  Announcement: "gray",
+  "Guest Lecture": "blue", Workshop: "teal", Competition: "amber",
+  Achievement: "teal", Event: "blue", Announcement: "blue", Other: "gray",
 };
 
 export function NewsDetail() {
   const { id } = useParams();
-  const article = news.find((n) => n.id === id);
+  const [article, setArticle] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
 
-  if (!article) return <Navigate to="/news" replace />;
+  useEffect(() => {
+    newsApi.get(id)
+      .then((r) => setArticle(r.data))
+      .catch((e) => { if (e.response?.status === 404) setNotFound(true); })
+      .finally(() => setLoading(false));
+  }, [id]);
 
-  const related = news.filter((n) => n.id !== id).slice(0, 2);
+  if (loading) {
+    return (
+      <div className="max-w-3xl mx-auto px-6 py-16">
+        <div className="h-8 bg-surface rounded-lg w-3/4 mb-4 animate-pulse" />
+        <div className="h-4 bg-surface rounded-lg w-1/2 mb-8 animate-pulse" />
+        <div className="space-y-3">
+          {Array(5).fill(0).map((_, i) => <div key={i} className="h-4 bg-surface rounded-lg animate-pulse" />)}
+        </div>
+      </div>
+    );
+  }
+
+  if (notFound || !article) return <Navigate to="/news" replace />;
 
   return (
-    <div className="bg-primary min-h-screen">
-      <PageHero
-        title={article.title}
-        crumbs={[{ label: "Recent News", path: "/news" }, { label: article.category }]}
-      />
+    <div className="max-w-3xl mx-auto px-6 py-12">
+      <Link to="/news" className="flex items-center gap-2 text-muted hover:text-accent text-sm transition-colors mb-8">
+        <ArrowLeft size={14} /> Back to News
+      </Link>
 
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <Link
-          to="/news"
-          className="inline-flex items-center gap-2 text-muted text-sm hover:text-accent transition-colors mb-8"
-        >
-          <ArrowLeft size={15} />
-          Back to News
-        </Link>
+      <div className="h-56 bg-gradient-to-br from-accent/10 to-blue-500/10 rounded-2xl flex items-center justify-center mb-8">
+        <Badge variant={categoryVariant[article.category] || "gray"}>{article.category}</Badge>
+      </div>
 
-        <article className="bg-surface border border-border rounded-2xl p-8 mb-12">
-          <div className="flex flex-wrap items-center gap-3 mb-6">
-            <Badge variant={categoryVariant[article.category] || "gray"}>{article.category}</Badge>
-            <span className="flex items-center gap-1.5 text-muted text-sm">
-              <Calendar size={13} />
-              {article.date}
-            </span>
-            <span className="flex items-center gap-1.5 text-muted text-sm">
-              <User size={13} />
-              {article.author}
-            </span>
-          </div>
+      <div className="flex items-center gap-4 text-muted text-sm mb-4">
+        <div className="flex items-center gap-1.5">
+          <Calendar size={13} />
+          {article.published_date ? new Date(article.published_date).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }) : "—"}
+        </div>
+        <div className="flex items-center gap-1.5">
+          <User size={13} /> {article.author}
+        </div>
+      </div>
 
-          <div className="prose prose-invert max-w-none">
-            {article.body.split("\n\n").map((para, i) => (
-              <p key={i} className="text-muted leading-relaxed mb-4 text-base">
-                {para}
-              </p>
-            ))}
-          </div>
-        </article>
+      <h1 className="text-3xl font-heading font-bold text-light mb-8 leading-tight">{article.title}</h1>
 
-        {/* Related */}
-        {related.length > 0 && (
-          <div>
-            <h3 className="font-heading font-bold text-light text-xl mb-5">Related Articles</h3>
-            <div className="grid sm:grid-cols-2 gap-5">
-              {related.map((item) => (
-                <Link
-                  key={item.id}
-                  to={`/news/${item.id}`}
-                  className="bg-surface border border-border rounded-xl p-5 hover:border-accent/40 transition-all duration-200 block"
-                >
-                  <Badge variant={categoryVariant[item.category] || "gray"} className="mb-2">{item.category}</Badge>
-                  <h4 className="font-heading font-semibold text-light text-sm leading-snug mb-2 line-clamp-2">
-                    {item.title}
-                  </h4>
-                  <p className="text-muted text-xs">{item.date}</p>
-                </Link>
-              ))}
-            </div>
-          </div>
+      <div className="prose prose-invert max-w-none">
+        {article.body?.split("\n").map((para, i) =>
+          para.trim() ? <p key={i} className="text-muted leading-relaxed mb-4">{para}</p> : <br key={i} />
         )}
       </div>
     </div>

@@ -5,50 +5,28 @@ import {
   ArrowLeft, GitBranch, Briefcase, Globe, BookOpen, Trophy,
   Code2, FlaskConical, Calendar, Mail, Link as LinkIcon,
 } from "lucide-react";
-import { profileApi, avatarUrl } from "../../lib/api";
-import { members } from "../../data/members";
-import { researchGroups } from "../../data/researchGroups";
+import { profileApi, researchGroupsApi, avatarUrl } from "../../lib/api";
 import Avatar from "../../components/ui/Avatar";
 import Badge from "../../components/ui/Badge";
 import { Skeleton } from "../../components/ui/Skeleton";
 
-const USE_MOCK = !import.meta.env.VITE_API_URL;
-
-function getMockProfile(id) {
-  const m = members.find((x) => x.id === id);
-  if (!m) return null;
-  return {
-    ...m,
-    research_group_id: m.researchGroupId,
-    joined_date: m.joinedDate,
-    bio: null,
-    skills: [],
-    github_url: null,
-    linkedin_url: null,
-    portfolio_url: null,
-    publications: [],
-    achievements: [],
-  };
-}
-
 export default function MemberProfile() {
   const { id } = useParams();
   const [profile, setProfile] = useState(null);
+  const [group, setGroup] = useState(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
     async function load() {
-      if (USE_MOCK) {
-        const mock = getMockProfile(id);
-        if (!mock) setNotFound(true);
-        else setProfile(mock);
-        setLoading(false);
-        return;
-      }
       try {
         const { data } = await profileApi.get(id);
         setProfile(data);
+        if (data.research_group_id) {
+          researchGroupsApi.get(data.research_group_id)
+            .then((r) => setGroup(r.data))
+            .catch(() => {});
+        }
       } catch (e) {
         if (e.response?.status === 404) setNotFound(true);
       } finally {
@@ -57,10 +35,6 @@ export default function MemberProfile() {
     }
     load();
   }, [id]);
-
-  const group = researchGroups.find(
-    (g) => g.id === (profile?.researchGroupId || profile?.research_group_id)
-  );
 
   if (loading) {
     return (
@@ -151,7 +125,7 @@ export default function MemberProfile() {
           <div className="grid sm:grid-cols-3 gap-3 mt-6">
             {[
               { icon: Mail, label: "Email", value: profile.email },
-              { icon: FlaskConical, label: "Research Group", value: group?.shortName || "—" },
+              { icon: FlaskConical, label: "Research Group", value: group?.short_name || "—" },
               { icon: Calendar, label: "Joined", value: profile.joined_date ? new Date(profile.joined_date).toLocaleDateString("en-IN", { month: "long", year: "numeric" }) : "—" },
             ].map(({ icon: Icon, label, value }) => (
               <div key={label} className="bg-primary border border-border rounded-xl p-3">
@@ -195,7 +169,7 @@ export default function MemberProfile() {
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <p className="text-light font-semibold">{group.name}</p>
-                  <Badge variant="teal">{group.shortName}</Badge>
+                  <Badge variant="teal">{group.short_name}</Badge>
                 </div>
                 <p className="text-muted text-sm">{group.description?.slice(0, 100)}…</p>
                 <p className="text-muted text-xs mt-1">Supervised by {group.supervisor}</p>
