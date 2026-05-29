@@ -7,7 +7,6 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { navLinks } from "../../data/navLinks";
-import { notices } from "../../data/notices";
 import Modal from "../ui/Modal";
 import Avatar from "../ui/Avatar";
 import { useToast } from "../ui/Toast";
@@ -95,9 +94,8 @@ function DropdownMenu({ items, isOpen }) {
   );
 }
 
-function UserDropdown({ user, onClose, onLogout }) {
+function UserDropdown({ user, onClose, onLogout, unreadCount = 0 }) {
   const navigate = useNavigate();
-  const unreadCount = notices.filter((n) => !n.read).length;
 
   const items = [
     { label: "My Profile", icon: User, path: "/portal/profile" },
@@ -165,6 +163,7 @@ export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openDropdown, setOpenDropdown] = useState(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const navRef = useRef(null);
   const userMenuRef = useRef(null);
 
@@ -173,6 +172,16 @@ export function Navbar() {
     setOpenDropdown(null);
     setUserMenuOpen(false);
   }, [location]);
+
+  // Fetch live unread count when logged in
+  useEffect(() => {
+    if (!isAuthenticated) { setUnreadCount(0); return; }
+    import("../../lib/api").then(({ noticesApi }) => {
+      noticesApi.list({ limit: 100 })
+        .then((r) => setUnreadCount(r.data.filter((n) => !n.is_read).length))
+        .catch(() => {});
+    });
+  }, [isAuthenticated]);
 
   useEffect(() => {
     const handleClick = (e) => {
@@ -218,10 +227,15 @@ export function Navbar() {
                   const isDropOpen = openDropdown === link.label;
                   const isDropActive = link.dropdown.some((d) => isActive(d.path));
                   return (
-                    <div key={link.label} className="relative">
+                    // Mouse events on the container so the dropdown stays open
+                    // as the cursor moves from the button into the menu.
+                    <div
+                      key={link.label}
+                      className="relative"
+                      onMouseEnter={() => setOpenDropdown(link.label)}
+                      onMouseLeave={() => setOpenDropdown(null)}
+                    >
                       <button
-                        onMouseEnter={() => setOpenDropdown(link.label)}
-                        onMouseLeave={() => setOpenDropdown(null)}
                         className={`flex items-center gap-1 px-3 py-2 text-sm rounded-md transition-colors
                           ${isDropActive ? "text-accent" : "text-muted hover:text-light"}`}
                       >
@@ -231,11 +245,7 @@ export function Navbar() {
                           className={`transition-transform duration-200 ${isDropOpen ? "rotate-180" : ""}`}
                         />
                       </button>
-                      <div
-                        onMouseEnter={() => setOpenDropdown(link.label)}
-                        onMouseLeave={() => setOpenDropdown(null)}
-                        className="absolute top-full left-0 pt-1"
-                      >
+                      <div className="absolute top-full left-0 pt-1">
                         <DropdownMenu items={link.dropdown} isOpen={isDropOpen} />
                       </div>
                     </div>
@@ -286,6 +296,7 @@ export function Navbar() {
                   {userMenuOpen && (
                     <UserDropdown
                       user={user}
+                      unreadCount={unreadCount}
                       onClose={() => setUserMenuOpen(false)}
                       onLogout={handleLogout}
                     />
