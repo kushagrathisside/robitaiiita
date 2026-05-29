@@ -15,6 +15,7 @@ from app.limiter import limiter
 from app.routers import (
     auth, members, news, notices, profile, research_groups, resources,
     publications, achievements, projects, group_updates, page_content, admin,
+    search, events,
 )
 from app.storage import storage, LocalStorage
 
@@ -95,6 +96,8 @@ app.include_router(projects.router)
 app.include_router(group_updates.router)
 app.include_router(page_content.router)
 app.include_router(admin.router)
+app.include_router(search.router)
+app.include_router(events.router)
 
 
 # ── Authenticated static file serving (local storage only) ────────────────────

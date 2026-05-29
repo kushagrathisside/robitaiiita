@@ -14,6 +14,8 @@ from app.models.notice_read import NoticeRead
 from app.models.page_content import PageContent
 from app.models.faculty_profile import FacultyProfile
 from app.models.alumni_profile import AlumniProfile
+from app.models.password_reset_token import PasswordResetToken
+from app.models.event import Event
 
 __all__ = [
     "User", "ResearchGroup", "Member", "Notice", "Resource", "NewsArticle",
@@ -24,4 +26,5 @@ __all__ = [
     "NoticeRead",
     "PageContent",
     "FacultyProfile", "AlumniProfile",
+    "PasswordResetToken", "Event",
 ]

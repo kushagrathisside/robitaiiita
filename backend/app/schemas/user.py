@@ -72,6 +72,9 @@ class UserOut(BaseModel):
     research_group_id: str | None = None
     is_active: bool
     joined_date: datetime
+    # Exposed so the frontend knows whether to show password-change controls.
+    # 'local' = Robita password | 'erp' = IIITA ERP (future) | 'sso' = future
+    auth_provider: str = "local"
 
     model_config = {"from_attributes": True}
 

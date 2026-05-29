@@ -1,13 +1,13 @@
 // Fixed left sidebar for portal pages with navigation and user info.
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, BookOpen, FolderGit2, FlaskConical,
   Users, Bell, User, Settings, LogOut, Bot, ChevronLeft, ChevronRight,
-  ShieldCheck,
+  ShieldCheck, Search, FileText, Newspaper,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import { noticesApi, avatarUrl } from "../../lib/api";
+import { noticesApi, searchApi, avatarUrl } from "../../lib/api";
 import Avatar from "../ui/Avatar";
 import { useToast } from "../ui/Toast";
 
@@ -35,6 +35,10 @@ export function Sidebar() {
   const addToast = useToast();
   const [collapsed, setCollapsed] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [searchQ, setSearchQ] = useState("");
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef(null);
 
   // Fetch live unread notice count
   useEffect(() => {
@@ -43,6 +47,27 @@ export function Sidebar() {
       .then((r) => setUnreadCount(r.data.filter((n) => !n.is_read).length))
       .catch(() => {});
   }, [user]);
+
+  // Debounced search
+  useEffect(() => {
+    if (searchQ.length < 2) { setSearchResults([]); setSearchOpen(false); return; }
+    const t = setTimeout(async () => {
+      try {
+        const res = await searchApi.search(searchQ);
+        setSearchResults(res.data);
+        setSearchOpen(true);
+      } catch { setSearchResults([]); }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchQ]);
+
+  useEffect(() => {
+    const h = (e) => { if (searchRef.current && !searchRef.current.contains(e.target)) setSearchOpen(false); };
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, []);
+
+  const TYPE_ICON = { member: Users, resource: FileText, notice: Bell, news: Newspaper };
 
   const showAdmin = CONTENT_EDIT_ROLES.includes(user?.role);
 
@@ -107,6 +132,44 @@ export function Sidebar() {
               <p className="text-muted text-xs truncate">{user.role}</p>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Search bar */}
+      {!collapsed && (
+        <div ref={searchRef} className="px-3 py-2 border-b border-border relative">
+          <div className="relative">
+            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+            <input
+              value={searchQ}
+              onChange={(e) => setSearchQ(e.target.value)}
+              onFocus={() => searchQ.length >= 2 && setSearchOpen(true)}
+              placeholder="Search…"
+              className="w-full bg-primary border border-border rounded-lg pl-7 pr-3 py-1.5 text-xs text-light focus:outline-none focus:border-accent transition-colors"
+            />
+          </div>
+          {searchOpen && searchResults.length > 0 && (
+            <div className="absolute left-3 right-3 top-full mt-1 bg-surface border border-border rounded-xl shadow-2xl z-50 overflow-hidden">
+              {searchResults.map((r) => {
+                const Icon = TYPE_ICON[r.type] || FileText;
+                return (
+                  <Link key={r.id} to={r.url} onClick={() => { setSearchOpen(false); setSearchQ(""); }}
+                    className="flex items-start gap-2.5 px-3 py-2.5 hover:bg-white/5 transition-colors">
+                    <Icon size={13} className="text-accent flex-shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="text-light text-xs font-medium truncate">{r.title}</p>
+                      {r.subtitle && <p className="text-muted text-[11px] truncate">{r.subtitle}</p>}
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+          {searchOpen && searchResults.length === 0 && searchQ.length >= 2 && (
+            <div className="absolute left-3 right-3 top-full mt-1 bg-surface border border-border rounded-xl shadow-2xl z-50 px-3 py-3">
+              <p className="text-muted text-xs">No results for "{searchQ}"</p>
+            </div>
+          )}
         </div>
       )}
 

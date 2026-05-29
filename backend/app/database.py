@@ -14,6 +14,9 @@ engine = create_async_engine(
 
 AsyncSessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
+# Alias used by background jobs (arq worker) which create sessions directly
+async_session_factory = AsyncSessionLocal
+
 
 class Base(DeclarativeBase):
     pass

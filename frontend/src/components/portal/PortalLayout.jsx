@@ -3,7 +3,6 @@ import { useEffect } from "react";
 import { Navigate, useLocation, Outlet } from "react-router-dom";
 import { Bell } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import { notices } from "../../data/notices";
 import { Sidebar } from "./Sidebar";
 import Avatar from "../ui/Avatar";
 
@@ -21,7 +20,6 @@ const routeTitles = {
 export function PortalLayout() {
   const { isAuthenticated, user } = useAuth();
   const { pathname } = useLocation();
-  const unreadCount = notices.filter((n) => !n.read).length;
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -43,11 +41,6 @@ export function PortalLayout() {
           <div className="flex items-center gap-4">
             <button className="relative text-muted hover:text-light transition-colors">
               <Bell size={20} />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 bg-accent text-primary text-[9px] font-bold rounded-full flex items-center justify-center">
-                  {unreadCount}
-                </span>
-              )}
             </button>
             <Avatar name={user?.name || ""} size="sm" role={user?.role} />
           </div>

@@ -5,7 +5,7 @@ import {
   FileText, Pin, Clock, Calendar,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import { noticesApi, resourcesApi, researchGroupsApi } from "../../lib/api";
+import { noticesApi, resourcesApi, researchGroupsApi, eventsApi } from "../../lib/api";
 import DashboardCard from "../../components/portal/DashboardCard";
 import Badge from "../../components/ui/Badge";
 import { SkeletonCard } from "../../components/ui/Skeleton";
@@ -19,15 +19,18 @@ export function Dashboard() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [resourceCount, setResourceCount] = useState(0);
   const [recentNotices, setRecentNotices] = useState([]);
+  const [upcomingEvents, setUpcomingEvents] = useState([]);
 
   useEffect(() => {
     if (!user) return;
     (async () => {
       try {
-        const [noticesRes, resourcesRes] = await Promise.all([
+        const [noticesRes, resourcesRes, eventsRes] = await Promise.all([
           noticesApi.list({ limit: 5 }),
           resourcesApi.list({ limit: 1 }),
+          eventsApi.list({ upcoming_only: true, limit: 4 }),
         ]);
+        setUpcomingEvents(eventsRes.data);
         const notices = noticesRes.data;
         setRecentNotices(notices.slice(0, 3));
         setUnreadCount(notices.filter((n) => !n.is_read).length);
@@ -131,29 +134,34 @@ export function Dashboard() {
           </Link>
         </div>
 
-        {/* Quick links panel */}
+        {/* Upcoming events */}
         <div className="bg-surface border border-border rounded-xl p-6">
           <h3 className="font-heading font-semibold text-light mb-5 flex items-center gap-2">
-            <Calendar size={16} className="text-accent" /> Quick Links
+            <Calendar size={16} className="text-accent" /> Upcoming
           </h3>
-          <div className="space-y-3">
-            {[
-              { label: "Notice Board", path: "/portal/notices", icon: Bell },
-              { label: "Resource Hub", path: "/portal/resources", icon: BookOpen },
-              { label: "Research Group", path: "/portal/research-group", icon: FlaskConical },
-              { label: "People Directory", path: "/portal/people", icon: Users },
-            ].map(({ label, path, icon: Icon }) => (
-              <Link
-                key={path}
-                to={path}
-                className="flex items-center gap-3 bg-primary rounded-xl p-3 border border-border text-muted hover:text-light hover:border-accent/40 transition-all text-sm"
-              >
-                <Icon size={14} className="text-accent" />
-                {label}
-                <ArrowRight size={12} className="ml-auto" />
-              </Link>
-            ))}
-          </div>
+          {upcomingEvents.length === 0 ? (
+            <p className="text-muted text-sm">No upcoming events.</p>
+          ) : (
+            <div className="space-y-3">
+              {upcomingEvents.map((ev) => {
+                const variant = { Deadline: "red", Event: "teal", Workshop: "blue", Seminar: "amber" }[ev.event_type] || "gray";
+                return (
+                  <div key={ev.id} className="bg-primary rounded-xl p-3 border border-border">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full bg-${variant}/10 text-${variant === "red" ? "red-400" : variant === "teal" ? "accent" : variant + "-400"}`}>
+                        {ev.event_type}
+                      </span>
+                    </div>
+                    <p className="text-light text-sm font-medium leading-snug">{ev.title}</p>
+                    <p className="text-muted text-xs mt-1">
+                      {new Date(ev.event_date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                      {ev.location && ` · ${ev.location}`}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 

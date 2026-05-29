@@ -3,7 +3,9 @@ import { useState } from "react";
 import { Database, ExternalLink, FlaskConical } from "lucide-react";
 import PageHero from "../../components/ui/PageHero";
 import Badge from "../../components/ui/Badge";
-import { researchProjects } from "../../data/researchProjects";
+// Projects are now managed in the DB via the portal. This page shows static
+// lab equipment and links to the live research groups page.
+const researchProjects = [];
 
 const labEquipment = [
   "HOAP Humanoid Robot", "IGRIP Simulation Suite", "WEBOTS Simulator",

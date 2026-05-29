@@ -21,6 +21,8 @@ import Gallery from "./pages/public/Gallery";
 import RecentNews from "./pages/public/RecentNews";
 import NewsDetail from "./pages/public/NewsDetail";
 import Contact from "./pages/public/Contact";
+import ResetPassword from "./pages/public/ResetPassword";
+import GroupPublications from "./pages/public/GroupPublications";
 import NotFound from "./pages/NotFound";
 
 // Portal pages
@@ -56,6 +58,8 @@ export default function App() {
               <Route path="/news" element={<RecentNews />} />
               <Route path="/news/:id" element={<NewsDetail />} />
               <Route path="/contact" element={<Contact />} />
+              <Route path="/reset-password" element={<ResetPassword />} />
+              <Route path="/research-groups/:groupId/publications" element={<GroupPublications />} />
             </Route>
 
             {/* Portal routes */}

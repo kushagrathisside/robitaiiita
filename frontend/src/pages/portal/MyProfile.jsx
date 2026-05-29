@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { profileApi, publicationsApi, achievementsApi, researchGroupsApi, avatarUrl } from "../../lib/api";
+import api from "../../lib/api";
 import Badge from "../../components/ui/Badge";
 import Avatar from "../../components/ui/Avatar";
 import { useToast } from "../../components/ui/Toast";
@@ -80,6 +81,8 @@ export default function MyProfile() {
   const [newPub, setNewPub] = useState(null);
   const [newAch, setNewAch] = useState(null);
   const [itemSaving, setItemSaving] = useState(false);
+  const [doiInput, setDoiInput] = useState("");
+  const [doiLoading, setDoiLoading] = useState(false);
 
   const makeForm = () => ({
     bio: user?.bio || "",
@@ -129,6 +132,21 @@ export default function MyProfile() {
       addToast("Avatar updated.", "success");
     } catch {
       addToast("Failed to upload avatar.", "error");
+    }
+  }
+
+  async function importFromDoi() {
+    if (!doiInput.trim()) return;
+    setDoiLoading(true);
+    try {
+      const res = await api.get("/api/publications/import-doi", { params: { doi: doiInput.trim() } });
+      setNewPub(res.data);
+      setDoiInput("");
+    } catch {
+      addToast("DOI not found or CrossRef unavailable. Fill in manually.", "error");
+      setNewPub({ title: "", venue: "", year: null, url: doiInput.trim(), authors: "" });
+    } finally {
+      setDoiLoading(false);
     }
   }
 
@@ -346,10 +364,23 @@ export default function MyProfile() {
               <BookOpen size={16} className="text-accent" /> Publications
             </h3>
             {!newPub && (
-              <button onClick={() => setNewPub({ title: "", venue: "", year: null, url: "", authors: "" })}
-                className="flex items-center gap-1.5 text-accent text-xs border border-accent/30 px-3 py-1.5 rounded-lg hover:bg-accent/10 transition-colors">
-                <Plus size={13} /> Add
-              </button>
+              <div className="flex items-center gap-2">
+                <input
+                  value={doiInput}
+                  onChange={(e) => setDoiInput(e.target.value)}
+                  placeholder="Paste DOI to import…"
+                  className="bg-primary border border-border rounded-lg px-2 py-1.5 text-xs text-light focus:outline-none focus:border-accent w-44"
+                  onKeyDown={(e) => e.key === "Enter" && importFromDoi()}
+                />
+                <button onClick={importFromDoi} disabled={doiLoading}
+                  className="text-accent text-xs border border-accent/30 px-2 py-1.5 rounded-lg hover:bg-accent/10 disabled:opacity-60">
+                  {doiLoading ? "…" : "Import"}
+                </button>
+                <button onClick={() => setNewPub({ title: "", venue: "", year: null, url: "", authors: "" })}
+                  className="flex items-center gap-1 text-muted text-xs border border-border px-2 py-1.5 rounded-lg hover:text-light">
+                  <Plus size={12} /> Manual
+                </button>
+              </div>
             )}
           </div>
           {newPub && (

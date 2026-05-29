@@ -177,27 +177,34 @@ export function ResourceHub() {
   const addToast = useToast();
   const [resources, setResources] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [search, setSearch] = useState("");
   const [filterType, setFilterType] = useState("all");
   const [uploadOpen, setUploadOpen] = useState(false);
+  const PAGE = 20;
 
   const canUpload = CAN_UPLOAD.includes(user?.role);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (skip = 0, append = false) => {
+    if (skip === 0) setLoading(true); else setLoadingMore(true);
     try {
-      const params = {};
+      const params = { limit: PAGE, skip };
       if (filterType !== "all") params.resource_type = filterType;
       if (search) params.search = search;
       const res = await resourcesApi.list(params);
-      setResources(res.data);
+      const data = res.data;
+      setResources((prev) => append ? [...prev, ...data] : data);
+      setHasMore(data.length === PAGE);
     } catch {
       addToast("Failed to load resources", "error");
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   }, [filterType, search]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(0, false); }, [load]);
 
   const handleDownload = async (resource) => {
     try {
@@ -278,6 +285,15 @@ export function ResourceHub() {
               canDelete={canDelete(r)}
             />
           ))}
+          {hasMore && (
+            <button
+              onClick={() => load(resources.length, true)}
+              disabled={loadingMore}
+              className="w-full py-3 text-accent text-sm font-medium border border-accent/20 rounded-xl hover:bg-accent/5 transition-colors disabled:opacity-60"
+            >
+              {loadingMore ? "Loading…" : "Load more"}
+            </button>
+          )}
         </div>
       )}
 

@@ -24,6 +24,8 @@ async def list_resources(
     resource_type: Annotated[str | None, Query()] = None,
     semester: Annotated[str | None, Query()] = None,
     research_group_id: Annotated[str | None, Query()] = None,
+    uploaded_by_id: Annotated[str | None, Query()] = None,
+    search: Annotated[str | None, Query()] = None,
     skip: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ):
@@ -34,6 +36,10 @@ async def list_resources(
         q = q.where(Resource.semester == semester)
     if research_group_id:
         q = q.where(Resource.research_group_id == research_group_id)
+    if uploaded_by_id:
+        q = q.where(Resource.uploaded_by_id == uploaded_by_id)
+    if search:
+        q = q.where(Resource.title.ilike(f"%{search}%"))
     q = q.order_by(Resource.created_at.desc()).offset(skip).limit(limit)
     result = await db.execute(q)
     return result.scalars().all()

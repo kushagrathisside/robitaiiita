@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { Users, BookOpen } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Users, BookOpen, ArrowRight } from "lucide-react";
 import PageHero from "../../components/ui/PageHero";
 import Badge from "../../components/ui/Badge";
 import { researchGroupsApi } from "../../lib/api";
@@ -39,12 +40,14 @@ function GroupCard({ group }) {
       </div>
 
       <div className="flex items-center justify-between text-xs text-muted border-t border-border pt-4">
-        <div className="flex items-center gap-1">
-          <Users size={12} /> {group.member_count} members
+        <div className="flex items-center gap-3">
+          <span className="flex items-center gap-1"><Users size={12} /> {group.member_count} members</span>
+          <span className="flex items-center gap-1"><BookOpen size={12} /> Formed {group.formed}</span>
         </div>
-        <div className="flex items-center gap-1">
-          <BookOpen size={12} /> Formed {group.formed}
-        </div>
+        <Link to={`/research-groups/${group.id}/publications`}
+          className="flex items-center gap-1 text-accent hover:underline">
+          Publications <ArrowRight size={11} />
+        </Link>
       </div>
     </div>
   );

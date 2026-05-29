@@ -5,8 +5,7 @@ import {
   ChevronDown, Brain, Navigation, Eye, Cpu, Network, MessageSquare,
   ArrowRight, Quote
 } from "lucide-react";
-import { researchGroups } from "../../data/researchGroups";
-import { news } from "../../data/news";
+import { researchGroupsApi, newsApi } from "../../lib/api";
 import { SkeletonCard } from "../../components/ui/Skeleton";
 import SectionHeader from "../../components/ui/SectionHeader";
 import Badge from "../../components/ui/Badge";
@@ -44,10 +43,14 @@ function StatBar() {
 
 export function Home() {
   const [loading, setLoading] = useState(true);
+  const [groups, setGroups] = useState([]);
+  const [recentNews, setRecentNews] = useState([]);
 
   useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 300);
-    return () => clearTimeout(t);
+    Promise.all([researchGroupsApi.list(), newsApi.list({ limit: 3 })])
+      .then(([gr, nr]) => { setGroups(gr.data); setRecentNews(nr.data); })
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, []);
 
   return (
@@ -194,17 +197,17 @@ export function Home() {
             </div>
           ) : (
             <div className="grid md:grid-cols-3 gap-6">
-              {researchGroups.slice(0, 3).map((group) => (
+              {groups.slice(0, 3).map((group) => (
                 <div
                   key={group.id}
                   className="bg-surface border border-border rounded-xl p-6 hover:border-accent/50 transition-all duration-200"
                 >
-                  <Badge variant="teal" className="mb-3">{group.shortName}</Badge>
+                  <Badge variant="teal" className="mb-3">{group.short_name}</Badge>
                   <h3 className="font-heading font-semibold text-light text-lg mb-2">{group.name}</h3>
                   <p className="text-muted text-sm mb-4 leading-relaxed line-clamp-2">{group.description}</p>
                   <div className="flex items-center justify-between text-xs text-muted border-t border-border pt-3">
-                    <span>{group.memberCount} members</span>
-                    <span>Led by {group.lead.name}</span>
+                    <span>{group.member_count} members</span>
+                    <span>Led by {group.lead_name || "—"}</span>
                   </div>
                 </div>
               ))}
@@ -236,13 +239,15 @@ export function Home() {
             </div>
           ) : (
             <div className="grid md:grid-cols-3 gap-6">
-              {news.slice(0, 3).map((item) => (
+              {recentNews.map((item) => (
                 <div key={item.id} className="bg-surface border border-border rounded-xl p-6 hover:border-accent/50 transition-all duration-200">
                   <div className="flex items-center justify-between mb-3">
                     <Badge variant={item.category === "Announcement" ? "blue" : item.category === "Workshop" ? "teal" : "amber"}>
                       {item.category}
                     </Badge>
-                    <span className="text-muted text-xs">{item.date}</span>
+                    <span className="text-muted text-xs">
+                      {item.published_date ? new Date(item.published_date).toLocaleDateString("en-IN", { month: "short", year: "numeric" }) : ""}
+                    </span>
                   </div>
                   <h3 className="font-heading font-semibold text-light text-sm leading-snug mb-3 line-clamp-2">
                     {item.title}

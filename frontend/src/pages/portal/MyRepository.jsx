@@ -1,28 +1,25 @@
-// My Repository — personal uploads and saved resources, storage usage bar.
-import { useState } from "react";
-import { Upload, Bookmark, FileText, Download, HardDrive } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import { Upload, FileText, Download, Trash2, HardDrive } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import { portalResources } from "../../data/portalResources";
+import { resourcesApi } from "../../lib/api";
 import Badge from "../../components/ui/Badge";
+import Button from "../../components/ui/Button";
 import { useToast } from "../../components/ui/Toast";
+import { SkeletonCard } from "../../components/ui/Skeleton";
 
-const categoryVariant = {
-  timetable: "blue", question_paper: "amber", notes: "teal",
-  ppt: "blue", report: "gray", research_paper: "teal", thesis: "amber", other: "gray",
+const typeVariant = {
+  Notes: "teal", Timetable: "blue", "Question Paper": "amber",
+  PPT: "blue", Report: "gray", "Research Paper": "teal", Thesis: "amber", Other: "gray",
 };
 
-function EmptyState({ icon: Icon, message, cta, onCta }) {
-  return (
-    <div className="text-center py-12 bg-surface border border-dashed border-border rounded-xl">
-      <Icon size={36} className="text-muted mx-auto mb-3" />
-      <p className="text-light font-semibold mb-1">{message}</p>
-      {cta && <button onClick={onCta} className="text-accent text-sm font-medium hover:underline mt-2">{cta}</button>}
-    </div>
-  );
+function fmt(bytes) {
+  if (!bytes) return "";
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function RepoResourceCard({ resource }) {
-  const addToast = useToast();
+function RepoCard({ resource, onDownload, onDelete }) {
   return (
     <div className="flex items-start gap-4 bg-primary border border-border rounded-xl p-4 hover:border-accent/30 transition-colors">
       <div className="w-9 h-9 bg-accent/10 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -30,36 +27,64 @@ function RepoResourceCard({ resource }) {
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-light text-sm font-medium leading-snug">{resource.title}</p>
-        <div className="flex flex-wrap gap-2 text-xs text-muted mt-1">
-          <span>{resource.date}</span>
-          <span>·</span>
-          <span>{resource.size}</span>
-          <Badge variant={categoryVariant[resource.type] || "gray"} className="ml-1">
-            {resource.type.replace("_", " ")}
-          </Badge>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted mt-1">
+          <span>{new Date(resource.created_at).toLocaleDateString()}</span>
+          {resource.file_size_bytes && <><span>·</span><span>{fmt(resource.file_size_bytes)}</span></>}
+          <Badge variant={typeVariant[resource.resource_type] || "gray"}>{resource.resource_type}</Badge>
         </div>
       </div>
-      <button
-        onClick={() => addToast(`Downloading: ${resource.title}`, "info")}
-        className="flex-shrink-0 text-muted hover:text-accent transition-colors"
-      >
-        <Download size={15} />
-      </button>
+      <div className="flex items-center gap-2 flex-shrink-0">
+        <button onClick={() => onDownload(resource)} className="text-muted hover:text-accent transition-colors" title="Download">
+          <Download size={15} />
+        </button>
+        <button onClick={() => onDelete(resource.id)} className="text-muted hover:text-red-400 transition-colors" title="Delete">
+          <Trash2 size={15} />
+        </button>
+      </div>
     </div>
   );
 }
 
 export function MyRepository() {
   const { user } = useAuth();
-  const [tab, setTab] = useState("uploads");
   const addToast = useToast();
+  const [uploads, setUploads] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [totalBytes, setTotalBytes] = useState(0);
 
-  const myUploads = portalResources.filter((r) => r.uploadedBy === user?.name);
-  const savedResources = portalResources.slice(0, 3);
+  useEffect(() => {
+    if (!user) return;
+    resourcesApi.list({ uploaded_by_id: user.id, limit: 200 })
+      .then((r) => {
+        setUploads(r.data);
+        setTotalBytes(r.data.reduce((s, x) => s + (x.file_size_bytes || 0), 0));
+      })
+      .catch(() => addToast("Failed to load repository", "error"))
+      .finally(() => setLoading(false));
+  }, [user]);
 
-  const usedMB = 2.3;
-  const totalMB = 500;
-  const usagePercent = (usedMB / totalMB) * 100;
+  const handleDownload = async (resource) => {
+    try {
+      const res = await resourcesApi.download(resource.id);
+      const url = URL.createObjectURL(new Blob([res.data]));
+      const a = document.createElement("a"); a.href = url; a.download = resource.title; a.click();
+      URL.revokeObjectURL(url);
+    } catch { addToast("Download failed", "error"); }
+  };
+
+  const handleDelete = async (id) => {
+    try {
+      await resourcesApi.delete(id);
+      const deleted = uploads.find((r) => r.id === id);
+      setUploads((prev) => prev.filter((r) => r.id !== id));
+      setTotalBytes((b) => b - (deleted?.file_size_bytes || 0));
+      addToast("Resource deleted.", "success");
+    } catch { addToast("Delete failed.", "error"); }
+  };
+
+  const usedMB = (totalBytes / (1024 * 1024)).toFixed(1);
+  const quota = 500;
+  const pct = Math.min((totalBytes / (quota * 1024 * 1024)) * 100, 100);
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -67,70 +92,39 @@ export function MyRepository() {
       <div className="bg-surface border border-border rounded-xl p-5">
         <div className="flex items-center gap-3 mb-3">
           <HardDrive size={18} className="text-accent" />
-          <h3 className="font-heading font-semibold text-light">Storage Usage</h3>
+          <h3 className="font-heading font-semibold text-light">My Uploads</h3>
+          <span className="text-muted text-xs ml-auto">{uploads.length} file{uploads.length !== 1 ? "s" : ""}</span>
         </div>
-        <div className="w-full bg-border rounded-full h-2 mb-2">
-          <div
-            className="bg-accent h-2 rounded-full transition-all"
-            style={{ width: `${usagePercent}%` }}
-          />
+        <div className="w-full bg-border rounded-full h-1.5 mb-2">
+          <div className="bg-accent h-1.5 rounded-full transition-all" style={{ width: `${pct}%` }} />
         </div>
-        <p className="text-muted text-xs">
-          {usedMB} MB used of {totalMB} MB
-          <span className="ml-2 text-accent">({usagePercent.toFixed(1)}%)</span>
-        </p>
+        <p className="text-muted text-xs">{usedMB} MB used · quota {quota} MB</p>
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-2">
-        {[
-          { id: "uploads", label: "My Uploads", icon: Upload },
-          { id: "saved", label: "Saved Resources", icon: Bookmark },
-        ].map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            onClick={() => setTab(id)}
-            className={`flex items-center gap-2 px-5 py-2 rounded-lg text-sm font-medium transition-all
-              ${tab === id
-                ? "bg-accent/10 text-accent border border-accent/40"
-                : "text-muted border border-border hover:border-accent/30 hover:text-light"
-              }`}
-          >
-            <Icon size={14} /> {label}
-          </button>
-        ))}
-        <button
-          onClick={() => addToast("Upload feature coming soon!", "info")}
-          className="ml-auto flex items-center gap-2 bg-accent text-primary font-semibold px-4 py-2 rounded-lg text-sm hover:bg-accent/90 transition-colors"
-        >
-          <Upload size={14} /> Upload New
-        </button>
+      {/* Upload link */}
+      <div className="flex justify-end">
+        <Link to="/portal/resources">
+          <Button variant="primary" size="sm">
+            <Upload size={14} /> Upload New Resource
+          </Button>
+        </Link>
       </div>
 
-      {/* Content */}
-      {tab === "uploads" ? (
-        myUploads.length === 0 ? (
-          <EmptyState
-            icon={Upload}
-            message="No uploads yet"
-            cta="Upload your first resource"
-            onCta={() => addToast("Upload feature coming soon!", "info")}
-          />
-        ) : (
-          <div className="bg-surface border border-border rounded-xl p-5 space-y-3">
-            <p className="text-muted text-xs mb-2">{myUploads.length} uploaded resource{myUploads.length !== 1 ? "s" : ""}</p>
-            {myUploads.map((r) => <RepoResourceCard key={r.id} resource={r} />)}
-          </div>
-        )
+      {/* List */}
+      {loading ? (
+        <div className="space-y-3">{Array(3).fill(0).map((_, i) => <SkeletonCard key={i} />)}</div>
+      ) : uploads.length === 0 ? (
+        <div className="text-center py-14 bg-surface border border-dashed border-border rounded-xl">
+          <Upload size={36} className="text-muted mx-auto mb-3" />
+          <p className="text-light font-semibold">No uploads yet</p>
+          <p className="text-muted text-sm mt-1">Resources you upload will appear here.</p>
+        </div>
       ) : (
-        savedResources.length === 0 ? (
-          <EmptyState icon={Bookmark} message="No saved resources" cta="Browse Resource Hub" />
-        ) : (
-          <div className="bg-surface border border-border rounded-xl p-5 space-y-3">
-            <p className="text-muted text-xs mb-2">{savedResources.length} saved resource{savedResources.length !== 1 ? "s" : ""}</p>
-            {savedResources.map((r) => <RepoResourceCard key={r.id} resource={r} />)}
-          </div>
-        )
+        <div className="bg-surface border border-border rounded-xl p-5 space-y-3">
+          {uploads.map((r) => (
+            <RepoCard key={r.id} resource={r} onDownload={handleDownload} onDelete={handleDelete} />
+          ))}
+        </div>
       )}
     </div>
   );

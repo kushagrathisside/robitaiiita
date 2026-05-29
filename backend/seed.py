@@ -109,8 +109,8 @@ def seed():
              UserRole.faculty, None, None, None),
             ("u017", "Dr. Rahul Kala", "rahulkala@iiita.ac.in", "faculty123",
              UserRole.faculty, None, None, None),
-            # Alumni
-            ("u018", "Arjun Sharma", "arjun.sharma@iiita.ac.in", "alumni123",
+            # Alumni (email distinct from the RG-lead Arjun in old seeds)
+            ("u018", "Arjun Sharma", "arjun.s.alumni@iiita.ac.in", "alumni123",
              UserRole.alumni, "2022", "M.Tech Robotics and Machine Intelligence", None),
         ]
         for uid, name, email, pw, role, batch, program, gid in users_data:

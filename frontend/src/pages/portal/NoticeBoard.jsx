@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bell, Pin, Plus } from "lucide-react";
+import { Bell, Pin, Plus, Edit2, Trash2 } from "lucide-react";
 import { noticesApi } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import { NoticeCard } from "../../components/portal/NoticeCard";
@@ -8,11 +8,15 @@ import Button from "../../components/ui/Button";
 import Modal from "../../components/ui/Modal";
 
 const CAN_CREATE = ["Management Committee", "Moderator", "CIR Head", "Admin"];
+const CAN_DELETE_ANY = ["Moderator", "CIR Head", "Admin"];
+const PAGE = 15;
 
 export function NoticeBoard() {
   const { user } = useAuth();
   const [notices, setNotices] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ title: "", body: "", category: "General", pinned: false });
@@ -20,23 +24,37 @@ export function NoticeBoard() {
 
   const canCreate = CAN_CREATE.includes(user?.role);
 
-  const load = async () => {
+  const load = async (skip = 0, append = false) => {
+    if (skip === 0) setLoading(true); else setLoadingMore(true);
     try {
-      const res = await noticesApi.list({ limit: 100 });
-      setNotices(res.data);
+      const res = await noticesApi.list({ limit: PAGE, skip });
+      const data = res.data;
+      setNotices((prev) => append ? [...prev, ...data] : data);
+      setHasMore(data.length === PAGE);
     } catch {
       setError("Failed to load notices.");
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(0, false); }, []);
 
   const handleMarkRead = async (id) => {
     await noticesApi.markRead(id);
     setNotices((prev) => prev.map((n) => n.id === id ? { ...n, is_read: true } : n));
   };
+
+  const handleDelete = async (id) => {
+    try {
+      await noticesApi.delete(id);
+      setNotices((prev) => prev.filter((n) => n.id !== id));
+    } catch { /* ignore */ }
+  };
+
+  const canDeleteNotice = (n) =>
+    CAN_DELETE_ANY.includes(user?.role) || n.posted_by_id === user?.id;
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -96,7 +114,15 @@ export function NoticeBoard() {
           </div>
           <div className="space-y-3">
             {pinned.map((n) => (
-              <NoticeCard key={n.id} notice={n} onMarkRead={handleMarkRead} />
+              <div key={n.id} className="relative group">
+                <NoticeCard notice={n} onMarkRead={handleMarkRead} />
+                {canDeleteNotice(n) && (
+                  <button onClick={() => handleDelete(n.id)}
+                    className="absolute top-3 right-3 text-muted hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all">
+                    <Trash2 size={13} />
+                  </button>
+                )}
+              </div>
             ))}
           </div>
         </div>
@@ -113,8 +139,25 @@ export function NoticeBoard() {
         ) : (
           <div className="space-y-3">
             {regular.map((n) => (
-              <NoticeCard key={n.id} notice={n} onMarkRead={handleMarkRead} />
+              <div key={n.id} className="relative group">
+                <NoticeCard notice={n} onMarkRead={handleMarkRead} />
+                {canDeleteNotice(n) && (
+                  <button onClick={() => handleDelete(n.id)}
+                    className="absolute top-3 right-3 text-muted hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all">
+                    <Trash2 size={13} />
+                  </button>
+                )}
+              </div>
             ))}
+            {hasMore && (
+              <button
+                onClick={() => load(notices.length, true)}
+                disabled={loadingMore}
+                className="w-full py-3 text-accent text-sm font-medium border border-accent/20 rounded-xl hover:bg-accent/5 transition-colors disabled:opacity-60"
+              >
+                {loadingMore ? "Loading…" : "Load more"}
+              </button>
+            )}
           </div>
         )}
       </div>

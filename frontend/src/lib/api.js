@@ -49,6 +49,10 @@ export const authApi = {
   me: () => api.get("/api/auth/me"),
   changePassword: (currentPassword, newPassword) =>
     api.post("/api/auth/change-password", { current_password: currentPassword, new_password: newPassword }),
+  forgotPassword: (email) =>
+    api.post("/api/auth/forgot-password", { email }),
+  resetPassword: (token, newPassword) =>
+    api.post("/api/auth/reset-password", { token, new_password: newPassword }),
 };
 
 export const membersApi = {
@@ -153,6 +157,17 @@ export const newsApi = {
   create: (data) => api.post("/api/news", data),
   update: (id, data) => api.patch(`/api/news/${id}`, data),
   delete: (id) => api.delete(`/api/news/${id}`),
+};
+
+export const eventsApi = {
+  list: (params) => api.get("/api/events", { params }),
+  create: (data) => api.post("/api/events", data),
+  update: (id, data) => api.patch(`/api/events/${id}`, data),
+  delete: (id) => api.delete(`/api/events/${id}`),
+};
+
+export const searchApi = {
+  search: (q, types) => api.get("/api/search", { params: { q, types } }),
 };
 
 export default api;

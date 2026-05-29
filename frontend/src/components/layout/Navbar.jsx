@@ -15,17 +15,23 @@ function LoginModal({ isOpen, onClose }) {
   const { login } = useAuth();
   const navigate = useNavigate();
   const addToast = useToast();
+  const [view, setView] = useState("login"); // "login" | "forgot" | "sent"
   const [form, setForm] = useState({ email: "", password: "" });
+  const [forgotEmail, setForgotEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
 
-  const handleSubmit = async (e) => {
+  const reset = () => { setView("login"); setErr(""); setForm({ email: "", password: "" }); };
+
+  const handleClose = () => { reset(); onClose(); };
+
+  const handleLogin = async (e) => {
     e.preventDefault();
     setErr("");
     setLoading(true);
     try {
       await login(form.email, form.password);
-      onClose();
+      handleClose();
       navigate("/portal/dashboard");
       addToast("Welcome back! You're now logged in.", "success");
     } catch (e) {
@@ -35,44 +41,88 @@ function LoginModal({ isOpen, onClose }) {
     }
   };
 
+  const handleForgot = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      const { authApi } = await import("../../lib/api");
+      await authApi.forgotPassword(forgotEmail);
+      setView("sent");
+    } catch {
+      // Always show sent — don't reveal whether email exists
+      setView("sent");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const inp = "w-full bg-primary border border-border rounded-lg px-4 py-2.5 text-light text-sm focus:outline-none focus:border-accent transition-colors";
+
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Member Login">
-      <p className="text-muted text-sm mb-6">Access restricted to IIIT-A Robita members</p>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <div>
-          <label className="block text-sm text-muted mb-1.5">Email Address</label>
-          <input
-            type="email"
-            value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-            placeholder="yourname@iiita.ac.in"
-            className="w-full bg-primary border border-border rounded-lg px-4 py-2.5 text-light text-sm focus:outline-none focus:border-accent transition-colors"
-          />
+    <Modal isOpen={isOpen} onClose={handleClose} title={view === "forgot" ? "Reset Password" : view === "sent" ? "Check Your Email" : "Member Login"}>
+      {view === "login" && (
+        <>
+          <p className="text-muted text-sm mb-6">Access restricted to IIIT-A Robita members</p>
+          <form onSubmit={handleLogin} className="flex flex-col gap-4">
+            <div>
+              <label className="block text-sm text-muted mb-1.5">Email Address</label>
+              <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })}
+                placeholder="yourname@iiita.ac.in" className={inp} required />
+            </div>
+            <div>
+              <label className="block text-sm text-muted mb-1.5">Password</label>
+              <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })}
+                placeholder="••••••••" className={inp} required />
+            </div>
+            <button type="submit" disabled={loading}
+              className="w-full bg-accent text-primary font-semibold py-2.5 rounded-lg hover:bg-accent/90 transition-colors shadow-teal-glow mt-2 disabled:opacity-60">
+              {loading ? "Logging in…" : "Login"}
+            </button>
+            {err && <p className="text-red-400 text-xs bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{err}</p>}
+            <button type="button" onClick={() => { setErr(""); setView("forgot"); }}
+              className="text-accent text-xs text-center hover:underline">
+              Forgot password?
+            </button>
+          </form>
+        </>
+      )}
+
+      {view === "forgot" && (
+        <>
+          <p className="text-muted text-sm mb-6">
+            Enter your email and we'll send a reset link. Only works for local Robita accounts.
+          </p>
+          <form onSubmit={handleForgot} className="flex flex-col gap-4">
+            <div>
+              <label className="block text-sm text-muted mb-1.5">Email Address</label>
+              <input type="email" value={forgotEmail} onChange={(e) => setForgotEmail(e.target.value)}
+                placeholder="yourname@iiita.ac.in" className={inp} required />
+            </div>
+            <button type="submit" disabled={loading}
+              className="w-full bg-accent text-primary font-semibold py-2.5 rounded-lg hover:bg-accent/90 transition-colors shadow-teal-glow disabled:opacity-60">
+              {loading ? "Sending…" : "Send Reset Link"}
+            </button>
+            <button type="button" onClick={reset} className="text-muted text-xs text-center hover:text-light">
+              ← Back to login
+            </button>
+          </form>
+        </>
+      )}
+
+      {view === "sent" && (
+        <div className="text-center py-4 space-y-4">
+          <div className="w-12 h-12 bg-accent/10 rounded-full flex items-center justify-center mx-auto">
+            <span className="text-2xl">✉️</span>
+          </div>
+          <p className="text-light font-semibold">Check your inbox</p>
+          <p className="text-muted text-sm">
+            If an account with that email exists, a reset link has been sent. It expires in 1 hour.
+          </p>
+          <button onClick={reset} className="text-accent text-sm hover:underline">
+            Back to login
+          </button>
         </div>
-        <div>
-          <label className="block text-sm text-muted mb-1.5">Password</label>
-          <input
-            type="password"
-            value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
-            placeholder="••••••••"
-            className="w-full bg-primary border border-border rounded-lg px-4 py-2.5 text-light text-sm focus:outline-none focus:border-accent transition-colors"
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full bg-accent text-primary font-semibold py-2.5 rounded-lg hover:bg-accent/90 transition-colors shadow-teal-glow mt-2 disabled:opacity-60"
-        >
-          {loading ? "Logging in..." : "Login"}
-        </button>
-        {err && (
-          <p className="text-red-400 text-xs bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">{err}</p>
-        )}
-        <p className="text-muted text-xs text-center">
-          Forgot password? Contact your Research Group Lead
-        </p>
-      </form>
+      )}
     </Modal>
   );
 }
