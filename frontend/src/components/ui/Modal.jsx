@@ -2,12 +2,13 @@
 import { useEffect } from "react";
 import { X } from "lucide-react";
 
-export function Modal({ isOpen, onClose, title, children, maxWidth = "max-w-lg" }) {
+export function Modal({ open, isOpen, onClose, title, children, maxWidth = "max-w-lg" }) {
+  // Accept both `open` (preferred) and `isOpen` (legacy) prop names
+  const visible = open ?? isOpen;
+
   useEffect(() => {
-    const handleKey = (e) => {
-      if (e.key === "Escape") onClose();
-    };
-    if (isOpen) {
+    const handleKey = (e) => { if (e.key === "Escape") onClose(); };
+    if (visible) {
       document.addEventListener("keydown", handleKey);
       document.body.style.overflow = "hidden";
     }
@@ -15,15 +16,12 @@ export function Modal({ isOpen, onClose, title, children, maxWidth = "max-w-lg" 
       document.removeEventListener("keydown", handleKey);
       document.body.style.overflow = "";
     };
-  }, [isOpen, onClose]);
+  }, [visible, onClose]);
 
-  if (!isOpen) return null;
+  if (!visible) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onClose}>
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
       <div
         className={`relative bg-surface border border-border rounded-2xl w-full ${maxWidth} shadow-2xl z-10`}
