@@ -44,9 +44,10 @@ The app is then at:
 - API docs: http://localhost:8000/api/docs
 - MinIO console: http://localhost:9001 (user: minioadmin / minioadmin by default)
 
-> **WSL2 note**: The Docker containers cannot reach PyPI due to WSL2/Docker Desktop VM DNS isolation.
-> Python packages are installed from pre-downloaded wheels in `backend/wheels/` — no internet needed inside the build.
-> See [Regenerating Python wheels](#regenerating-python-wheels) if you add packages.
+> **WSL2 note**: The Docker containers cannot reach PyPI or npm due to WSL2/Docker Desktop VM DNS isolation.
+> Python packages are installed from pre-downloaded wheels in `backend/wheels/` — no internet needed for the backend build.
+> The frontend build copies `frontend/node_modules/` from the host directly into the image — no `npm ci` is run inside Docker.
+> See [Regenerating Python wheels](#regenerating-python-wheels) and [Regenerating node_modules](#regenerating-node_modules) if you add packages.
 
 > **Port note**: PostgreSQL is exposed on host port **5433** (not 5432) because the host machine already runs PostgreSQL on 5432.
 
@@ -107,6 +108,19 @@ pip download \
   -d wheels/
 docker compose up --build backend
 ```
+
+### Regenerating node_modules
+
+If you add or change a package in `frontend/package.json`, reinstall on the host first (which can reach npm):
+
+```bash
+cd frontend
+npm install            # installs / updates node_modules on the host
+docker compose up --build frontend
+```
+
+The updated `node_modules/` will be copied into the image on the next build.
+No `.dockerignore` is set for the frontend directory, so Docker includes `node_modules` in the build context automatically.
 
 ---
 

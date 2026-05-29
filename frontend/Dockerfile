@@ -1,10 +1,14 @@
 # ── Stage 1: Build ────────────────────────────────────────────────────────────
+# Uses pre-installed node_modules from the host (same offline strategy as
+# backend/wheels/) — avoids npm registry access on restricted networks.
+# Before the first build (or after adding packages): npm install
 FROM node:22-alpine AS builder
 
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci --prefer-offline
+# Copy pre-installed node_modules from the build context (offline install)
+COPY node_modules ./node_modules
 
 COPY . .
 
