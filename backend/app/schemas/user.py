@@ -1,4 +1,5 @@
-from datetime import datetime, date
+from datetime import datetime
+from datetime import date as _date   # alias avoids Python 3.12 shadowing when field name == type name
 from pydantic import BaseModel, EmailStr
 from app.models.user import UserRole
 
@@ -38,13 +39,13 @@ class PublicationOut(BaseModel):
 
 class AchievementCreate(BaseModel):
     title: str
-    date: date | None = None
+    date: _date | None = None
     description: str | None = None
 
 
 class AchievementUpdate(BaseModel):
     title: str | None = None
-    date: date | None = None
+    date: _date | None = None
     description: str | None = None
 
 
@@ -52,7 +53,7 @@ class AchievementOut(BaseModel):
     id: str
     user_id: str
     title: str
-    date: date | None = None
+    date: _date | None = None
     description: str | None = None
     created_at: datetime
 
