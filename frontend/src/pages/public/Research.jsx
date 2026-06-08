@@ -3,9 +3,54 @@ import { useState } from "react";
 import { Database, ExternalLink, FlaskConical } from "lucide-react";
 import PageHero from "../../components/ui/PageHero";
 import Badge from "../../components/ui/Badge";
-// Projects are now managed in the DB via the portal. This page shows static
-// lab equipment and links to the live research groups page.
-const researchProjects = [];
+const researchProjects = [
+  {
+    id: "p001",
+    acronym: "HLOQ",
+    name: "Humanoid Locomotion and Obstacle Qualification",
+    status: "ongoing",
+    description:
+      "Research into stable bipedal gait generation for humanoid robots on uneven terrain using model-predictive control and reinforcement learning. Evaluated on the HOAP platform in the CIR lab.",
+    hasDataset: false,
+  },
+  {
+    id: "p002",
+    acronym: "ANAVS",
+    name: "Autonomous Navigation with Vision and LiDAR Fusion",
+    status: "ongoing",
+    description:
+      "Sensor fusion pipeline combining Intel RealSense D435 depth images with Velodyne VLP-16 LiDAR point clouds for real-time obstacle mapping and path planning in dynamic indoor environments.",
+    hasDataset: false,
+  },
+  {
+    id: "p003",
+    acronym: "GestROS",
+    name: "Gesture-Driven Robot Control via ROS 2",
+    status: "ongoing",
+    description:
+      "Hand gesture recognition system using MediaPipe and a lightweight CNN deployed on NVIDIA Jetson, publishing velocity commands over ROS 2 topics to drive a differential-drive robot.",
+    hasDataset: false,
+  },
+  {
+    id: "p004",
+    acronym: "HGRD",
+    name: "Hexapod Gait Research Dataset",
+    status: "completed",
+    description:
+      "Systematic study of tripod, ripple, and wave gaits on the CIR hexapod platform across varying payload and surface conditions. Produced a labelled IMU + force-plate dataset for gait classification.",
+    hasDataset: true,
+    datasetUrl: "https://cir.iiita.ac.in/datasets/hgrd",
+  },
+  {
+    id: "p005",
+    acronym: "SwarmRL",
+    name: "Swarm Coordination via Multi-Agent Reinforcement Learning",
+    status: "completed",
+    description:
+      "Multi-agent RL framework for coordinating a swarm of Bioloid robots in cooperative search-and-rescue scenarios, simulated in WEBOTS and validated on physical hardware.",
+    hasDataset: false,
+  },
+];
 
 const labEquipment = [
   "HOAP Humanoid Robot", "IGRIP Simulation Suite", "WEBOTS Simulator",
@@ -79,7 +124,11 @@ export function Research() {
         </div>
 
         <div className="grid md:grid-cols-2 gap-6 mb-16">
-          {filtered.map((p) => <ProjectCard key={p.id} project={p} />)}
+          {filtered.length === 0 ? (
+            <p className="text-muted text-sm col-span-2 py-4">No {tab} projects listed yet.</p>
+          ) : (
+            filtered.map((p) => <ProjectCard key={p.id} project={p} />)
+          )}
         </div>
 
         {/* Lab section */}

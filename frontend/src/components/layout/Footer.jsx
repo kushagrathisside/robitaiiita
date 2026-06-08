@@ -1,22 +1,14 @@
-// Site-wide footer with three columns and social links.
+// Site-wide footer with three columns.
 import { Link } from "react-router-dom";
-import { Bot, Globe, MessageSquare, Briefcase, GitBranch, PlayCircle, MapPin, Phone, Mail } from "lucide-react";
+import { Bot, MapPin, Phone, Mail } from "lucide-react";
 import { navLinks } from "../../data/navLinks";
-
-const socialLinks = [
-  { icon: GitBranch, href: "#", label: "GitHub" },
-  { icon: Briefcase, href: "#", label: "LinkedIn" },
-  { icon: MessageSquare, href: "#", label: "Twitter/X" },
-  { icon: PlayCircle, href: "#", label: "YouTube" },
-  { icon: Globe, href: "#", label: "Website" },
-];
 
 export function Footer() {
   return (
     <footer className="bg-surface border-t-2 border-accent/30 mt-auto">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
-          {/* Col 1: Logo + description + socials */}
+          {/* Col 1: Logo + description */}
           <div className="flex flex-col gap-4">
             <Link to="/" className="flex items-center gap-2.5">
               <div className="w-9 h-9 bg-accent/10 border border-accent/30 rounded-lg flex items-center justify-center">
@@ -30,18 +22,6 @@ export function Footer() {
               Official Robotics Club of IIIT Allahabad, under the Center for Intelligent Robotics (CIR).
               Fostering student-driven robotics research and machine intelligence since 2001.
             </p>
-            <div className="flex items-center gap-3 mt-1">
-              {socialLinks.map(({ icon: Icon, href, label }) => (
-                <a
-                  key={label}
-                  href={href}
-                  aria-label={label}
-                  className="w-9 h-9 rounded-lg bg-white/5 border border-border flex items-center justify-center text-muted hover:text-accent hover:border-accent/40 transition-all duration-200"
-                >
-                  <Icon size={16} />
-                </a>
-              ))}
-            </div>
           </div>
 
           {/* Col 2: Quick links */}

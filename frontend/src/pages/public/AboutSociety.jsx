@@ -1,5 +1,5 @@
 // About Society page — mission, vision, governance structure, nature of Robita.
-import { Bot, Users, BookOpen, Award, Cpu } from "lucide-react";
+import { Bot, BookOpen, Award } from "lucide-react";
 import PageHero from "../../components/ui/PageHero";
 import SectionHeader from "../../components/ui/SectionHeader";
 import { Link } from "react-router-dom";

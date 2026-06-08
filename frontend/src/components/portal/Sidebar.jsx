@@ -4,14 +4,13 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, BookOpen, FolderGit2, FlaskConical,
   Users, Bell, User, Settings, LogOut, Bot, ChevronLeft, ChevronRight,
-  ShieldCheck, Search, FileText, Newspaper,
+  ShieldCheck, Search, FileText, Newspaper, Package, FileArchive, Flame,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { noticesApi, searchApi, avatarUrl } from "../../lib/api";
 import Avatar from "../ui/Avatar";
 import { useToast } from "../ui/Toast";
 
-const ELEVATED = ["CIR Head", "Admin"];
 const CONTENT_EDIT_ROLES = ["CIR Head", "Admin"];
 
 const navItems = [
@@ -21,12 +20,39 @@ const navItems = [
   { label: "Research Group", icon: FlaskConical, path: "/portal/research-group" },
   { label: "People Directory", icon: Users, path: "/portal/people" },
   { label: "Notice Board", icon: Bell, path: "/portal/notices", badge: "notices" },
+  { label: "Hot Topics", icon: Flame, path: "/portal/hot-topics" },
+  { label: "Asset Registry", icon: Package, path: "/portal/assets" },
+  { label: "Document Registry", icon: FileArchive, path: "/portal/documents" },
 ];
 
 const bottomItems = [
   { label: "My Profile", icon: User, path: "/portal/profile" },
   { label: "Settings", icon: Settings, path: "/portal/settings" },
 ];
+
+function SidebarNavLink({ label, icon: Icon, path, badge, active, collapsed, unreadCount }) {
+  return (
+    <Link
+      to={path}
+      title={collapsed ? label : undefined}
+      className={`
+        flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-150
+        ${active
+          ? "bg-accent/10 text-accent border-l-2 border-accent ml-0 pl-[10px]"
+          : "text-muted hover:text-light hover:bg-white/5"
+        }
+      `}
+    >
+      <Icon size={17} className="flex-shrink-0" />
+      {!collapsed && <span className="flex-1 truncate">{label}</span>}
+      {!collapsed && badge === "notices" && unreadCount > 0 && (
+        <span className="bg-accent text-primary text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+          {unreadCount}
+        </span>
+      )}
+    </Link>
+  );
+}
 
 export function Sidebar() {
   const { user, logout } = useAuth();
@@ -50,7 +76,7 @@ export function Sidebar() {
 
   // Debounced search
   useEffect(() => {
-    if (searchQ.length < 2) { setSearchResults([]); setSearchOpen(false); return; }
+    if (searchQ.length < 2) { queueMicrotask(() => { setSearchResults([]); setSearchOpen(false); }); return; }
     const t = setTimeout(async () => {
       try {
         const res = await searchApi.search(searchQ);
@@ -78,31 +104,6 @@ export function Sidebar() {
   };
 
   const isActive = (path) => location.pathname === path;
-
-  const NavLink = ({ label, icon: Icon, path, badge }) => {
-    const active = isActive(path);
-    return (
-      <Link
-        to={path}
-        title={collapsed ? label : undefined}
-        className={`
-          flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-150
-          ${active
-            ? "bg-accent/10 text-accent border-l-2 border-accent ml-0 pl-[10px]"
-            : "text-muted hover:text-light hover:bg-white/5"
-          }
-        `}
-      >
-        <Icon size={17} className="flex-shrink-0" />
-        {!collapsed && <span className="flex-1 truncate">{label}</span>}
-        {!collapsed && badge === "notices" && unreadCount > 0 && (
-          <span className="bg-accent text-primary text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-            {unreadCount}
-          </span>
-        )}
-      </Link>
-    );
-  };
 
   return (
     <aside
@@ -176,13 +177,20 @@ export function Sidebar() {
       {/* Nav links */}
       <nav className="flex-1 overflow-y-auto py-3">
         <div className="flex flex-col gap-0.5 px-2">
-          {navItems.map((item) => <NavLink key={item.path} {...item} />)}
+          {navItems.map((item) => (
+            <SidebarNavLink key={item.path} {...item}
+              active={isActive(item.path)} collapsed={collapsed} unreadCount={unreadCount} />
+          ))}
         </div>
 
         <div className="border-t border-border mt-3 pt-3 px-2 flex flex-col gap-0.5">
-          {bottomItems.map((item) => <NavLink key={item.path} {...item} />)}
+          {bottomItems.map((item) => (
+            <SidebarNavLink key={item.path} {...item}
+              active={isActive(item.path)} collapsed={collapsed} unreadCount={unreadCount} />
+          ))}
           {showAdmin && (
-            <NavLink label="Admin Panel" icon={ShieldCheck} path="/portal/admin" />
+            <SidebarNavLink label="Admin Panel" icon={ShieldCheck} path="/portal/admin"
+              active={isActive("/portal/admin")} collapsed={collapsed} unreadCount={unreadCount} />
           )}
         </div>
       </nav>

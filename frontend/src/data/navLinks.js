@@ -1,6 +1,6 @@
 export const navLinks = [
   { label: "Academics", path: "/academics" },
-  { label: "Workshop", path: "#", external: true },
+  { label: "Workshop", path: "https://cir.iiita.ac.in/", external: true },
   {
     label: "Members",
     dropdown: [
@@ -16,6 +16,8 @@ export const navLinks = [
       { label: "About Robita Society", path: "/robita/about" },
       { label: "Society Activities", path: "/robita/activities" },
       { label: "Management Committee", path: "/robita/committee" },
+      { label: "Elections", path: "/elections" },
+      { label: "Code of Conduct", path: "/conduct" },
     ],
   },
   { label: "Gallery", path: "/gallery" },

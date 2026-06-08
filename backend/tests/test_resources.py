@@ -3,6 +3,8 @@ import io
 import pytest
 from httpx import AsyncClient
 
+pytestmark = pytest.mark.asyncio(loop_scope="session")
+
 
 def _file(name="test.txt", content=b"hello world"):
     return ("file", (name, io.BytesIO(content), "text/plain"))
@@ -173,6 +175,14 @@ class TestDownloadResource:
             headers=h["mod"],
         )
         rid = r.json()["id"]
-        dl = await client.get(f"/api/resources/{rid}/download", headers=h["student"])
+        # /download returns DownloadInfo (a URL to fetch — local file route or
+        # presigned S3 URL), not the raw bytes directly.
+        info = await client.get(f"/api/resources/{rid}/download", headers=h["student"])
+        assert info.status_code == 200
+        body = info.json()
+        assert body["local"] is True
+        assert body["url"].startswith("/api/files/")
+
+        dl = await client.get(body["url"], headers=h["student"])
         assert dl.status_code == 200
         assert dl.content == content

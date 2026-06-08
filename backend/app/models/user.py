@@ -12,6 +12,7 @@ class UserRole(str, enum.Enum):
     faculty = "Faculty"
     research_group_lead = "Research Group Lead"
     management_committee = "Management Committee"
+    lab_assistant = "Lab Assistant"
     moderator = "Moderator"
     cir_head = "CIR Head"   # renamed from president
     admin = "Admin"

@@ -6,6 +6,8 @@ import io
 import pytest
 from httpx import AsyncClient
 
+pytestmark = pytest.mark.asyncio(loop_scope="session")
+
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -132,20 +134,20 @@ class TestResourceUpload:
 class TestMemberInviteScope:
     async def test_student_cannot_invite(self, client: AsyncClient, h):
         r = await client.post("/api/members/invite",
-            json={"email": "target@t.local", "research_group_id": "tg-001"},
+            json={"email": "target@t.com", "research_group_id": "tg-001"},
             headers=h["student"])
         assert r.status_code == 403
 
     async def test_mc_cannot_invite(self, client: AsyncClient, h):
         r = await client.post("/api/members/invite",
-            json={"email": "target@t.local", "research_group_id": "tg-001"},
+            json={"email": "target@t.com", "research_group_id": "tg-001"},
             headers=h["mc"])
         assert r.status_code == 403
 
     async def test_rg_lead_can_invite_own_group(self, client: AsyncClient, h):
         # tu-target is not yet in tg-001
         r = await client.post("/api/members/invite",
-            json={"email": "target@t.local", "research_group_id": "tg-001"},
+            json={"email": "target@t.com", "research_group_id": "tg-001"},
             headers=h["rg_lead"])
         # 201 or 409 (if already invited from a previous run)
         assert r.status_code in (201, 409)
@@ -153,13 +155,13 @@ class TestMemberInviteScope:
     async def test_rg_lead_cannot_invite_to_other_group(self, client: AsyncClient, h):
         # rg_lead is in tg-001, tries to invite to tg-002
         r = await client.post("/api/members/invite",
-            json={"email": "target@t.local", "research_group_id": "tg-002"},
+            json={"email": "target@t.com", "research_group_id": "tg-002"},
             headers=h["rg_lead"])
         assert r.status_code == 403
 
     async def test_president_can_invite_any_group(self, client: AsyncClient, h):
         r = await client.post("/api/members/invite",
-            json={"email": "mc@t.local", "research_group_id": "tg-002"},
+            json={"email": "mc@t.com", "research_group_id": "tg-002"},
             headers=h["pres"])
         assert r.status_code in (201, 409)
 
@@ -172,7 +174,7 @@ class TestProfileEditAny:
         ("rg_lead",  403),
         ("mc",       403),
         ("mod",      403),
-        ("pres",     403),
+        ("pres",     200),  # cir_head holds PROFILE_EDIT_ANY
         ("admin",    200),
     ])
     async def test_edit_others_profile(self, client: AsyncClient, h, role, expected):

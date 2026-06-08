@@ -29,7 +29,7 @@ export function PeopleDirectory() {
     researchGroupsApi.list().then((r) => setGroups(r.data)).catch(() => {});
   }, []);
 
-  const load = useCallback(async () => {
+  const load = useCallback(() => { (async () => {
     setLoading(true);
     try {
       const params = { limit: 200 };
@@ -42,7 +42,7 @@ export function PeopleDirectory() {
     } finally {
       setLoading(false);
     }
-  }, [filterGroup, filterBatch]);
+  })(); }, [filterGroup, filterBatch]);
 
   useEffect(() => { load(); }, [load]);
 

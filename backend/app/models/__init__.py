@@ -16,6 +16,9 @@ from app.models.faculty_profile import FacultyProfile
 from app.models.alumni_profile import AlumniProfile
 from app.models.password_reset_token import PasswordResetToken
 from app.models.event import Event
+from app.models.asset import Asset
+from app.models.document import Document
+from app.models.hot_topic import HotTopic, HotTopicReaction, HotTopicComment
 
 __all__ = [
     "User", "ResearchGroup", "Member", "Notice", "Resource", "NewsArticle",
@@ -27,4 +30,7 @@ __all__ = [
     "PageContent",
     "FacultyProfile", "AlumniProfile",
     "PasswordResetToken", "Event",
+    "Asset",
+    "Document",
+    "HotTopic", "HotTopicReaction", "HotTopicComment",
 ]

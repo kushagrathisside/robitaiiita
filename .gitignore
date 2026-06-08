@@ -2,6 +2,8 @@
 CREDENTIALS.local
 docs/summary_constitution.txt
 docs/helperprompt.txt
+docs/figma-design-brief.md
+docs/Proposed Constitution for Robita (1) (1).pdf
 
 # ── Environment (never commit) ─────────────────────────────────────────────────
 .env

@@ -35,6 +35,13 @@ import NoticeBoard from "./pages/portal/NoticeBoard";
 import MyProfile from "./pages/portal/MyProfile";
 import Settings from "./pages/portal/Settings";
 import AdminPanel from "./pages/portal/AdminPanel";
+import AssetRegistry from "./pages/portal/AssetRegistry";
+import DocumentRegistry from "./pages/portal/DocumentRegistry";
+import HotTopics from "./pages/portal/HotTopics";
+
+// New public pages
+import Elections from "./pages/public/Elections";
+import Conduct from "./pages/public/Conduct";
 
 export default function App() {
   return (
@@ -60,6 +67,8 @@ export default function App() {
               <Route path="/contact" element={<Contact />} />
               <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/research-groups/:groupId/publications" element={<GroupPublications />} />
+              <Route path="/elections" element={<Elections />} />
+              <Route path="/conduct" element={<Conduct />} />
             </Route>
 
             {/* Portal routes */}
@@ -73,6 +82,9 @@ export default function App() {
               <Route path="/portal/profile" element={<MyProfile />} />
               <Route path="/portal/settings" element={<Settings />} />
               <Route path="/portal/admin" element={<AdminPanel />} />
+              <Route path="/portal/assets" element={<AssetRegistry />} />
+              <Route path="/portal/documents" element={<DocumentRegistry />} />
+              <Route path="/portal/hot-topics" element={<HotTopics />} />
             </Route>
 
             <Route path="*" element={<NotFound />} />

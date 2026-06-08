@@ -3,7 +3,7 @@ import { useState, useRef, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Bot, Menu, X, ChevronDown, User, FolderGit2, FlaskConical,
-  LayoutDashboard, Bell, Settings, LogOut, Home
+  LayoutDashboard, Bell, Settings, LogOut, ExternalLink
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { navLinks } from "../../data/navLinks";
@@ -218,14 +218,16 @@ export function Navbar() {
   const userMenuRef = useRef(null);
 
   useEffect(() => {
-    setMobileOpen(false);
-    setOpenDropdown(null);
-    setUserMenuOpen(false);
+    queueMicrotask(() => {
+      setMobileOpen(false);
+      setOpenDropdown(null);
+      setUserMenuOpen(false);
+    });
   }, [location]);
 
   // Fetch live unread count when logged in
   useEffect(() => {
-    if (!isAuthenticated) { setUnreadCount(0); return; }
+    if (!isAuthenticated) { queueMicrotask(() => setUnreadCount(0)); return; }
     import("../../lib/api").then(({ noticesApi }) => {
       noticesApi.list({ limit: 100 })
         .then((r) => setUnreadCount(r.data.filter((n) => !n.is_read).length))
@@ -299,6 +301,21 @@ export function Navbar() {
                         <DropdownMenu items={link.dropdown} isOpen={isDropOpen} />
                       </div>
                     </div>
+                  );
+                }
+
+                if (link.external) {
+                  return (
+                    <a
+                      key={link.path}
+                      href={link.path}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1 px-3 py-2 text-sm rounded-md transition-colors text-muted hover:text-light"
+                    >
+                      {link.label}
+                      <ExternalLink size={11} />
+                    </a>
                   );
                 }
 
@@ -393,6 +410,20 @@ export function Navbar() {
                       </Link>
                     ))}
                   </div>
+                );
+              }
+              if (link.external) {
+                return (
+                  <a
+                    key={link.path}
+                    href={link.path}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm transition-colors text-muted hover:text-light"
+                  >
+                    {link.label}
+                    <ExternalLink size={11} />
+                  </a>
                 );
               }
               return (

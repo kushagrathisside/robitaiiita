@@ -86,8 +86,8 @@ export const programs = [
 ];
 
 export const academicCalendar = {
-  pdfUrl: "#",
-  holidayListUrl: "#",
+  pdfUrl: null,
+  holidayListUrl: null,
   currentAcademicYear: "2024-25",
 };
 

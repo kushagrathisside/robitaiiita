@@ -8,7 +8,7 @@ import Modal from "../../components/ui/Modal";
 import { useToast } from "../../components/ui/Toast";
 import { SkeletonCard } from "../../components/ui/Skeleton";
 
-const ROLES = ["Student", "Alumni", "Faculty", "Research Group Lead", "Management Committee", "Moderator", "CIR Head", "Admin"];
+const ROLES = ["Student", "Alumni", "Faculty", "Research Group Lead", "Management Committee", "Lab Assistant", "Moderator", "CIR Head", "Admin"];
 
 const roleBadge = { Admin: "red", "CIR Head": "blue", Moderator: "amber", "Research Group Lead": "teal", Student: "gray", Alumni: "gray", Faculty: "blue" };
 

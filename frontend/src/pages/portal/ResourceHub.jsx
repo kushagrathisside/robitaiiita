@@ -268,7 +268,7 @@ export function ResourceHub() {
   const PAGE = 20;
   const canUpload = CAN_UPLOAD.includes(user?.role);
 
-  const load = useCallback(async (skip = 0, append = false) => {
+  const load = useCallback((skip = 0, append = false) => { (async () => {
     if (skip === 0) setLoading(true); else setLoadingMore(true);
     try {
       const params = { limit: PAGE, skip };
@@ -284,7 +284,7 @@ export function ResourceHub() {
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [filterType, search]);
+  })(); }, [filterType, search]);
 
   useEffect(() => { load(0, false); }, [load]);
 

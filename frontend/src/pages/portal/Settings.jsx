@@ -175,7 +175,7 @@ export function Settings() {
           <Shield size={18} className="text-accent" /> Notification Preferences
         </h2>
         <p className="text-muted text-xs mb-6">
-          Preferences are saved in your browser. Email notifications are sent when the email service is configured on the server.
+          Preferences are saved in your browser only. Email notifications are not yet active — these toggles will take effect once the email service is configured on the server.
         </p>
         <div className="space-y-5">
           {[

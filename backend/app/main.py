@@ -15,7 +15,7 @@ from app.limiter import limiter
 from app.routers import (
     auth, members, news, notices, profile, research_groups, resources,
     publications, achievements, projects, group_updates, page_content, admin,
-    search, events, public,
+    search, events, public, assets, documents, hot_topics,
 )
 from app.storage import storage, LocalStorage
 
@@ -70,7 +70,12 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
-app.add_middleware(SlowAPIMiddleware)
+if settings.rate_limit_enabled:
+    # SlowAPIMiddleware (a BaseHTTPMiddleware) wraps every request in a separate
+    # anyio task, which conflicts with asyncpg's event-loop tracking and breaks
+    # async DB access — only register it when rate limiting is actually active
+    # (it's a no-op without it, since RATE_LIMIT_ENABLED=false also disables `limiter`).
+    app.add_middleware(SlowAPIMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -99,6 +104,9 @@ app.include_router(admin.router)
 app.include_router(search.router)
 app.include_router(events.router)
 app.include_router(public.router)
+app.include_router(assets.router)
+app.include_router(documents.router)
+app.include_router(hot_topics.router)
 
 
 # ── Authenticated static file serving (local storage only) ────────────────────

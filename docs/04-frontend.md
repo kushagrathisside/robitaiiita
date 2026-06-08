@@ -35,15 +35,17 @@ Fonts: **Space Grotesk** (headings, `.font-heading`) and **Inter** (body).
 |---|---|
 | `/` | Home (live groups + news preview) |
 | `/academics` | Academics |
-| `/research` | Research (lab equipment + static project list) |
+| `/research` | Research (mock project data, Ongoing/Completed tabs, lab equipment) |
 | `/research-groups` | Research Groups (live API) |
 | `/research-groups/:groupId/publications` | Group Publications (live API) |
-| `/members/mentors` | Mentors (static) |
+| `/members/mentors` | Mentors (live API — `GET /api/public/mentors`) |
 | `/members/students` | Students (live API) |
 | `/members/students/:id` | Member Profile (live API) |
 | `/robita/about` | About Robita Society (static) |
 | `/robita/activities` | Society Activities (static) |
-| `/robita/committee` | Management Committee (static) |
+| `/robita/committee` | Management Committee (live API — `GET /api/public/committee`) |
+| `/elections` | Elections (static placeholder — "To Be Declared" status + timeline) |
+| `/conduct` | Code of Conduct (CMS-backed via `page_content` slug `conduct`) |
 | `/gallery` | Gallery (static) |
 | `/news` | Recent News (live API) |
 | `/news/:id` | News Detail (live API) |
@@ -59,6 +61,9 @@ Fonts: **Space Grotesk** (headings, `.font-heading`) and **Inter** (body).
 | `/portal/research-group` | Research Group Space (5 tabs, all live) |
 | `/portal/people` | People Directory (live, load-more) |
 | `/portal/notices` | Notice Board (read tracking, delete, load-more) |
+| `/portal/hot-topics` | Hot Topics feed (posts, 3 reaction types, comment threads) |
+| `/portal/assets` | Asset Registry (lab hardware CRUD, write-gated to Lab Assistant+) |
+| `/portal/documents` | Document Registry (institutional docs, optional file attachment) |
 | `/portal/profile` | My Profile (pubs/achievements, DOI import) |
 | `/portal/settings` | Settings (change password, ERP banner) |
 | `/portal/admin` | Admin Panel (user management + CMS editor) |
@@ -104,6 +109,9 @@ Exported API module groups:
 | `researchGroupsApi` | list, get, update |
 | `adminApi` | listUsers, createUser, updateUser, resetPassword |
 | `searchApi` | search |
+| `assetApi` | list, get, create, update, delete |
+| `documentApi` | list, upload, download, delete |
+| `hotTopicsApi` | list, get, create, update, delete, react, listComments, addComment, deleteComment |
 | `avatarUrl(path)` | Resolves storage key to `/api/files/<key>` URL |
 
 ---
@@ -132,11 +140,21 @@ Exported API module groups:
 
 **Settings** — Shows `auth_provider` badge. Password form visible only when `auth_provider === 'local'`. ERP accounts see an informational banner.
 
-**AdminPanel** — User management table (create user, edit role/status). CMS content editor: lists all `page_content` blocks by section, inline textarea edit.
+**AdminPanel** — User management table (create user, edit role/status). Roles include the new Lab Assistant. CMS content editor: lists all `page_content` blocks by section, inline textarea edit (includes the Code of Conduct `conduct` block).
+
+**Asset Registry** — 2-column card grid of lab equipment and institutional hardware. Write operations (add/edit/delete) visible only to Lab Assistant, CIR Head, and Admin. All logged-in users can browse.
+
+**Document Registry** — Institutional documents (SOPs, policies, minutes, etc.). Optional file attachment. Upload gated to Management Committee and above. Download available to all logged-in users.
+
+**Hot Topics** — Social feed for ideas and proposals. Post, react (👍 Support / 🤝 Collaborate / 💡 Interesting), and comment. Reaction toggle is optimistic-updated. Moderators and above can delete any post or comment.
 
 **ResetPassword** — reads `?token=` from URL, calls `POST /api/auth/reset-password`. No login required.
 
 **GroupPublications** (`/research-groups/:groupId/publications`) — fetches all group members then their publications in parallel; renders grouped by year.
+
+**Contact** — contact form wired to `POST /api/public/contact`. Embeds an OpenStreetMap iframe for IIIT Allahabad (no API key required).
+
+**Navbar** — links with `external: true` in `navLinks.js` are rendered as `<a target="_blank">` (not `<Link>`). Currently: Workshop → `https://cir.iiita.ac.in/`.
 
 ---
 
@@ -149,6 +167,4 @@ All portal pages use the live API. Static `src/data/*.js` files were deleted in 
 | `data/navLinks.js` | Navigation config — changes with code |
 | `data/academics.js` | Programme curriculum — editorial, changes rarely |
 | `data/gallery.js` | Photo gallery — no DB table yet |
-| `data/mentors.js` | Faculty list — no CRUD UI yet (use admin panel) |
-| `data/managementCommittee.js` | MC list — same as above |
 | `data/societyActivities.js` | Society history — editorial |

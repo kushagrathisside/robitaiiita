@@ -30,7 +30,7 @@ Lists all active research groups with their domain, supervisor, current lead, me
 - Swarm & Multi-Robot Systems
 
 ### Research (`/research`)
-An overview of the centre's research areas, ongoing projects, and publications. Navigates between the broad research agenda and the specific group pages.
+Tabs for **Ongoing** and **Completed** projects, each showing a project card with acronym, full name, status badge, and description. Dataset links shown where available. Below the projects: a full list of lab equipment available in the CIR laboratory.
 
 ### Member Profiles
 **Students directory** (`/members/students`) lists all enrolled members. Click any name to open their public profile showing:
@@ -41,7 +41,7 @@ An overview of the centre's research areas, ongoing projects, and publications. 
 - GitHub, LinkedIn, and portfolio links (if the member has set them)
 - Batch year and join date
 
-**Mentors** (`/members/mentors`) lists faculty advisors and their areas of expertise.
+**Mentors** (`/members/mentors`) lists CIR Head and faculty advisors with department, designation, and research interests — pulled live from the API.
 
 ### News (`/news`, `/news/:id`)
 All public news articles and announcements — research breakthroughs, events, competitions, publications. Articles show full body text and category tags.
@@ -56,7 +56,7 @@ Details about the academic programs offered (M.Tech Robotics and Machine Intelli
 A photo gallery of lab activities, events, workshops, and competitions.
 
 ### Contact (`/contact`)
-Lab address, email contacts, and a contact form.
+Lab address, email contacts, an embedded map showing IIIT Allahabad's location, and a contact form that sends messages to the admin via email (or silently succeeds if SMTP is not configured).
 
 ---
 
@@ -84,7 +84,7 @@ Your home screen after login. Shows:
 
 ### Notice Board (`/portal/notices`)
 
-All official notices posted by the Management Committee, Moderator, or President. Features:
+All official notices posted by Management Committee members, Moderators, or the CIR Head. Features:
 - **Pinned notices** always appear at the top regardless of date
 - **Unread count** shown in the header
 - Click **Mark as Read** on any notice to clear it from your unread count
@@ -121,14 +121,15 @@ Your group's private workspace. Requires you to be assigned to a research group.
 - Research keywords / tags
 
 **Projects tab**
-- List of active and paused research projects in the group, each with a status badge and member count
-- *Add Project* button (coming in next release)
+- List of active, paused, and completed research projects, each with a status badge
+- **Add Project** button (Research Group Lead and above): fill in name, description, and status
+- **Edit** (pencil) and **Delete** (trash) buttons on each project card for authorised roles
 
 **Members tab**
 - All current members of the group with their role (Lead / Member) and batch
 - Click any member's avatar to jump to their public profile
 - **Invite Member** button (Research Group Lead and above): enter the email of an existing Robita account to add them to the group
-- **Remove Member** button (President and Admin only): visible on each member card except the lead
+- **Remove Member** button (Research Group Lead, CIR Head, and Admin): visible on each member card except the lead
 
 **Updates tab**
 - Monthly progress reports submitted by the group lead
@@ -145,14 +146,25 @@ A searchable directory of all registered members across all groups. Useful for f
 
 ### My Profile (`/portal/profile`)
 
-View and edit your own profile. Sections:
+View and edit your own profile. Sections vary by role:
+
+**All members:**
 - **Display name** — shown on all public pages
 - **Bio** — up to 600 characters, shown on your public profile
 - **Skills** — a list of keywords (Python, ROS2, OpenCV, etc.)
 - **Avatar** — upload a photo (JPEG, PNG, WebP, or GIF, max 5 MB). The old photo is deleted automatically when you upload a new one.
 - **Social links** — GitHub, LinkedIn, and portfolio URL
-- **Publications** — structured entries with title, venue, year, URL, and authors
+- **Publications** — structured entries with title, venue, year, URL, and authors. Paste a DOI to auto-fill fields from CrossRef.
 - **Achievements** — entries with title, date, and description
+
+**Faculty members (additional tab):**
+- Department, designation, office location, joining year
+- Research interests paragraph
+- Displayed on the public Mentors page
+
+**Alumni members (additional tab):**
+- Graduation year, organisation/company, current role/position
+- Displayed on their public member profile
 
 > Changes to your display name are automatically reflected in your research group's member roster.
 
@@ -162,7 +174,10 @@ A personal view showing all resources you have personally uploaded to the portal
 
 ### Settings (`/portal/settings`)
 
-Account settings page. Currently shows your account information. Password change functionality is in progress.
+Account settings and security page. Features:
+- **Display name** update (takes effect site-wide immediately)
+- **Change password** — current password required; invalidates all other active sessions on success. Only available for local (`@iiita.ac.in`) accounts. ERP/SSO accounts see a banner explaining they must change their password through their institution's portal.
+- **Notification preferences** — three toggles (New Notices, Monthly Reminders, Group Activity) saved in browser localStorage. Email notifications will take effect once SMTP is configured on the server.
 
 ---
 
@@ -170,16 +185,18 @@ Account settings page. Currently shows your account information. Password change
 
 Every account has exactly one role. Your role determines what actions you can take in the portal.
 
-| Role | Who | What they can do (in addition to the role above) |
+| Role | Who | What they can do |
 |---|---|---|
+| **Alumni** | Former members | Portal access, edit own profile only |
 | **Student** | Enrolled M.Tech / research scholars | Read notices, browse and download resources, view group space, edit own profile |
-| **Research Group Lead** | Elected group representative | Upload resources, invite members to own group, submit monthly updates |
-| **Management Committee** | Elected MC members | Create and edit own notices, create and edit news articles, upload/delete own resources |
-| **Moderator** | Appointed content moderator | Edit or delete *any* notice or news article, manage resources across all groups |
-| **President** | Elected president | Invite or remove members in *any* group; all Moderator capabilities |
-| **Admin** | Technical administrator | All capabilities including editing any member's profile and user management |
-
-> **Professors/Supervisors** do not have a separate login role. Faculty advisors are listed publicly on the Mentors page. A supervisor who also manages a group would be given the Research Group Lead role.
+| **Faculty** | Faculty advisors / supervisors | Upload/delete own resources, post and edit own news articles, read notices. Profile appears on the public Mentors page. |
+| **Research Group Lead** | Active IIIT-A student elected or appointed to lead a Research Group | Everything Student can do, plus: upload resources, invite/remove members in own group, manage own group's projects, submit monthly updates |
+| **Management Committee** | Heads of operational portfolios (logistics, events, documentation, communications, corporate relations, open-source infra, publications, treasurer) | Create and edit own notices, post and edit own news articles, upload/delete own resources, upload documents to Document Registry, post to Hot Topics |
+| **President** *(position)* | Elected head of Robita Society; leads the Management Committee | Assigned `Management Committee` role + `position_title = "President"`. Powers per the Society Constitution (§7.5, §3.9). The API orders their card first on the Committee page. |
+| **Lab Assistant** | Designated person responsible for maintaining lab equipment and institutional records | Post and edit own notices, full CRUD on Asset Registry, upload/delete documents in Document Registry, post to Hot Topics |
+| **Moderator** | Appointed content moderator | Edit or delete *any* notice, news article, or resource; manage groups and projects across all groups |
+| **CIR Head** | Faculty head of CIR | All Moderator capabilities plus: invite/remove members in *any* group, edit any profile, edit CMS page content, force-reset any password |
+| **Admin** | Technical administrator | All permissions including user account management (create, role change, deactivate) |
 
 ---
 
@@ -226,4 +243,5 @@ Publications are stored as structured entries — not free text — so they disp
 | Submit monthly update | `/portal/research-group` → Updates tab → Submit Update |
 | Edit your bio or publications | `/portal/profile` |
 | Upload your avatar | `/portal/profile` → Upload Photo |
-| Forget your password | Contact admin: `admin@robita.iiita.ac.in` |
+| Forgot your password | Click **Forgot password?** on the login form — a reset link is emailed to you |
+| Can't access email | Contact admin: `admin@robita.iiita.ac.in` |

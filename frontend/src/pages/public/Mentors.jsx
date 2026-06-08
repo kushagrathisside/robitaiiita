@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { ExternalLink, Mail, Building2, FlaskConical, Quote } from "lucide-react";
+import { ExternalLink, Building2, FlaskConical, Quote } from "lucide-react";
 import PageHero from "../../components/ui/PageHero";
 import Avatar from "../../components/ui/Avatar";
 import Badge from "../../components/ui/Badge";

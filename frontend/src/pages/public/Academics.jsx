@@ -1,9 +1,9 @@
 // Academics page — program tabs with seat matrix and admission details.
 import { useState } from "react";
-import { FileText, ExternalLink, GraduationCap, Clock, Users } from "lucide-react";
+import { GraduationCap, Clock, Users } from "lucide-react";
 import PageHero from "../../components/ui/PageHero";
 import Badge from "../../components/ui/Badge";
-import { programs, academicCalendar } from "../../data/academics";
+import { programs } from "../../data/academics";
 
 export function Academics() {
   const [activeTab, setActiveTab] = useState(programs[0].id);
@@ -96,28 +96,6 @@ export function Academics() {
           </div>
         )}
 
-        {/* Academic Calendar */}
-        <div className="mt-16 bg-surface border border-border rounded-xl p-6">
-          <h3 className="font-heading font-semibold text-light mb-4">Academic Documents</h3>
-          <div className="flex flex-wrap gap-4">
-            <a
-              href={academicCalendar.pdfUrl}
-              className="flex items-center gap-2 text-accent text-sm border border-accent/30 px-4 py-2.5 rounded-lg hover:bg-accent/10 transition-colors"
-            >
-              <FileText size={15} />
-              Academic Calendar {academicCalendar.currentAcademicYear}
-              <ExternalLink size={13} />
-            </a>
-            <a
-              href={academicCalendar.holidayListUrl}
-              className="flex items-center gap-2 text-accent text-sm border border-accent/30 px-4 py-2.5 rounded-lg hover:bg-accent/10 transition-colors"
-            >
-              <FileText size={15} />
-              Holiday List
-              <ExternalLink size={13} />
-            </a>
-          </div>
-        </div>
       </div>
     </div>
   );

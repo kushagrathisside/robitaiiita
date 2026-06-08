@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   FlaskConical, BookOpen, Bell, Users, Upload, ArrowRight,
-  FileText, Pin, Clock, Calendar,
+  Pin, Calendar,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { noticesApi, resourcesApi, researchGroupsApi, eventsApi } from "../../lib/api";
@@ -10,7 +10,6 @@ import DashboardCard from "../../components/portal/DashboardCard";
 import Badge from "../../components/ui/Badge";
 import { SkeletonCard } from "../../components/ui/Skeleton";
 
-const eventTypeVariant = { Deadline: "red", Event: "teal", Workshop: "blue" };
 
 export function Dashboard() {
   const { user } = useAuth();

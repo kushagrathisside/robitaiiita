@@ -4,7 +4,7 @@ import { X, ChevronLeft, ChevronRight, Image } from "lucide-react";
 import PageHero from "../../components/ui/PageHero";
 import { galleryItems, galleryCategories } from "../../data/gallery";
 
-function Lightbox({ item, items, onClose, onPrev, onNext }) {
+function Lightbox({ item, onClose, onPrev, onNext }) {
   if (!item) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-sm" onClick={onClose}>

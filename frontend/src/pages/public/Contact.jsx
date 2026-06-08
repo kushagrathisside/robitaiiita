@@ -91,14 +91,14 @@ export function Contact() {
               </div>
             </div>
 
-            {/* Map Placeholder */}
-            <div className="bg-surface border border-border rounded-2xl overflow-hidden h-56 flex items-center justify-center relative">
-              <div className="absolute inset-0 bg-grid-pattern opacity-20" />
-              <div className="text-center z-10">
-                <MapPin size={32} className="text-muted mx-auto mb-2" />
-                <p className="text-muted text-sm">Map will be embedded here</p>
-                <p className="text-muted text-xs mt-1">IIIT Allahabad, Prayagraj</p>
-              </div>
+            {/* Map */}
+            <div className="rounded-2xl overflow-hidden h-56 border border-border">
+              <iframe
+                src="https://www.openstreetmap.org/export/embed.html?bbox=81.8760%2C25.4830%2C81.8900%2C25.4920&layer=mapnik&marker=25.4872%2C81.8822"
+                className="w-full h-full border-0"
+                title="IIIT Allahabad Location"
+                loading="lazy"
+              />
             </div>
           </div>
 

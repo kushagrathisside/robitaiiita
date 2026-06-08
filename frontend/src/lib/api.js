@@ -294,6 +294,52 @@ export const searchApi = {
   search: (q, types) => api.get("/api/search", { params: { q, types } }),
 };
 
+// ── Assets ────────────────────────────────────────────────────────────────────
+
+export const assetApi = {
+  list: (params) => api.get("/api/assets", { params }),
+  get: (id) => api.get(`/api/assets/${id}`),
+  create: (data) => api.post("/api/assets", data),
+  update: (id, data) => api.patch(`/api/assets/${id}`, data),
+  delete: (id) => api.delete(`/api/assets/${id}`),
+};
+
+// ── Documents ─────────────────────────────────────────────────────────────────
+
+export const documentApi = {
+  list: (params) => api.get("/api/documents", { params }),
+  upload: (formData) => api.post("/api/documents", formData),
+  download: async (id, title = "document") => {
+    const { data } = await api.get(`/api/documents/${id}/download`);
+    const { url, filename, local } = data;
+    if (local) {
+      const fileRes = await api.get(url, { responseType: "blob" });
+      const blobUrl = URL.createObjectURL(new Blob([fileRes.data]));
+      const a = document.createElement("a");
+      a.href = blobUrl; a.download = filename || title; a.click();
+      URL.revokeObjectURL(blobUrl);
+    } else {
+      const a = document.createElement("a");
+      a.href = url; a.download = filename || title; a.target = "_blank"; a.rel = "noreferrer"; a.click();
+    }
+  },
+  delete: (id) => api.delete(`/api/documents/${id}`),
+};
+
+// ── Hot Topics ────────────────────────────────────────────────────────────────
+
+export const hotTopicsApi = {
+  list: (params) => api.get("/api/hot-topics", { params }),
+  get: (id) => api.get(`/api/hot-topics/${id}`),
+  create: (data) => api.post("/api/hot-topics", data),
+  update: (id, data) => api.patch(`/api/hot-topics/${id}`, data),
+  delete: (id) => api.delete(`/api/hot-topics/${id}`),
+  react: (id, reactionType) => api.post(`/api/hot-topics/${id}/react`, { reaction_type: reactionType }),
+  listComments: (id) => api.get(`/api/hot-topics/${id}/comments`),
+  addComment: (id, body) => api.post(`/api/hot-topics/${id}/comments`, { body }),
+  deleteComment: (topicId, commentId) => api.delete(`/api/hot-topics/${topicId}/comments/${commentId}`),
+};
+
 // ── Public (no auth) ──────────────────────────────────────────────────────────
 
 export const publicApi = {

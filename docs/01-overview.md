@@ -10,13 +10,13 @@
 robitaiiita-portal/
 ├── backend/                  # FastAPI async Python API
 │   ├── app/
-│   │   ├── models/           # SQLAlchemy ORM models (15 files)
-│   │   ├── routers/          # FastAPI route handlers (16 files)
+│   │   ├── models/           # SQLAlchemy ORM models (18 files)
+│   │   ├── routers/          # FastAPI route handlers (19 files)
 │   │   ├── schemas/          # Pydantic request/response schemas
 │   │   ├── config.py         # Settings (pydantic-settings, .env-driven)
 │   │   ├── database.py       # Async engine + session factory + async_session_factory
 │   │   ├── dependencies.py   # Shared FastAPI Depends (auth, hashing)
-│   │   ├── rbac.py           # Role-based access control (8 roles)
+│   │   ├── rbac.py           # Role-based access control (9 roles)
 │   │   ├── storage.py        # File storage abstraction (local / MinIO)
 │   │   ├── audit.py          # Audit log helper
 │   │   ├── email.py          # Async SMTP helper (aiosmtplib) + HTML templates
@@ -28,7 +28,9 @@ robitaiiita-portal/
 │   │   ├── 0001_initial_schema.py
 │   │   ├── 0002_security_and_integrity.py
 │   │   ├── 0003_extended_schema.py
-│   │   └── 0004_auth_provider_and_password_reset.py
+│   │   ├── 0004_auth_provider_and_password_reset.py
+│   │   ├── 0005_events_and_public_api.py
+│   │   └── 0006_lab_assistant_and_registries.py
 │   ├── tests/                # pytest-asyncio test suite
 │   ├── wheels/               # Pre-downloaded Python wheels (offline Docker build)
 │   ├── Dockerfile
@@ -37,8 +39,8 @@ robitaiiita-portal/
 ├── frontend/                 # React 19 + Vite 8 SPA
 │   ├── src/
 │   │   ├── pages/
-│   │   │   ├── public/       # 15 public pages (all live-API wired)
-│   │   │   └── portal/       # 10 authenticated portal pages
+│   │   │   ├── public/       # 17 public pages (all live-API wired)
+│   │   │   └── portal/       # 13 authenticated portal pages
 │   │   ├── components/
 │   │   │   ├── layout/       # Navbar (with forgot-password), Footer, Layout
 │   │   │   ├── portal/       # Sidebar (search bar), PortalLayout
@@ -74,10 +76,10 @@ robitaiiita-portal/
 | Backend | FastAPI, Python 3.12, Uvicorn |
 | ORM | SQLAlchemy 2.0 (asyncio), asyncpg driver |
 | Database | PostgreSQL 16 |
-| Migrations | Alembic (4 migrations, head = 0004) |
+| Migrations | Alembic (6 migrations, head = 0006) |
 | Auth | JWT HS256 (15 min) + refresh token rotation (HttpOnly cookie, 30 day) |
 | Auth providers | `local` (Robita bcrypt) · `erp` (IIITA ERP, future) · `sso` (SAML/OAuth, future) |
-| RBAC | 8 roles (Student → Admin), 14 permissions, scoped checks |
+| RBAC | 9 roles (Student → Admin), 19 permissions, scoped checks |
 | Rate Limiting | slowapi (5/min login, 3/min forgot-password) |
 | Email | aiosmtplib (async SMTP, graceful fallback when unconfigured) |
 | Job Queue | arq (async, Redis-backed) + nightly cron jobs |
@@ -99,7 +101,7 @@ cp .env.example .env
 # 2. Build and start all 7 services
 docker compose up --build
 
-# 3. Apply all 4 migrations
+# 3. Apply all 6 migrations
 docker compose exec backend alembic upgrade head
 
 # 4. Seed demo data

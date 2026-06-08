@@ -41,27 +41,32 @@ When a non-local account attempts to change their password, the API returns `403
 
 ## RBAC Matrix
 
-Eight roles, ordered by ascending privilege. A role has a **fixed permission set** — no permission inheritance.
+Nine roles, ordered by ascending privilege. A role has a **fixed permission set** — no permission inheritance.
 
-| Permission | Alumni | Student | Faculty | RG Lead | MC | Moderator | CIR Head | Admin |
-|---|---|---|---|---|---|---|---|---|
-| NOTICE_READ | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| NOTICE_CREATE | — | — | — | — | ✓ | ✓ | ✓ | ✓ |
-| NOTICE_UPDATE | — | — | — | — | own | ✓ | ✓ | ✓ |
-| NOTICE_DELETE | — | — | — | — | — | ✓ | ✓ | ✓ |
-| NEWS_CREATE | — | — | ✓ | — | ✓ | ✓ | ✓ | ✓ |
-| NEWS_UPDATE | — | — | own | — | own | ✓ | ✓ | ✓ |
-| NEWS_DELETE | — | — | — | — | — | ✓ | ✓ | ✓ |
-| GROUP_UPDATE | — | — | — | own | — | ✓ | ✓ | ✓ |
-| MEMBER_INVITE | — | — | — | own group | — | — | ✓ | ✓ |
-| MEMBER_REMOVE | — | — | — | own group | — | — | ✓ | ✓ |
-| MEMBER_PROMOTE | — | — | — | — | — | — | ✓ | ✓ |
-| RESOURCE_UPLOAD | — | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| RESOURCE_DELETE | — | — | own | own | own | ✓ | ✓ | ✓ |
-| PROJECT_MANAGE | — | — | — | own group | — | ✓ | ✓ | ✓ |
-| CONTENT_EDIT | — | — | — | — | — | — | ✓ | ✓ |
-| PROFILE_EDIT_ANY | — | — | — | — | — | — | ✓ | ✓ |
-| USER_MANAGE | — | — | — | — | — | — | — | ✓ |
+| Permission | Alumni | Student | Faculty | RG Lead | MC | Lab Asst | Moderator | CIR Head | Admin |
+|---|---|---|---|---|---|---|---|---|---|
+| NOTICE_READ | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| NOTICE_CREATE | — | — | — | — | ✓ | ✓ | ✓ | ✓ | ✓ |
+| NOTICE_UPDATE | — | — | — | — | own | own | ✓ | ✓ | ✓ |
+| NOTICE_DELETE | — | — | — | — | — | — | ✓ | ✓ | ✓ |
+| NEWS_CREATE | — | — | ✓ | — | ✓ | — | ✓ | ✓ | ✓ |
+| NEWS_UPDATE | — | — | own | — | own | — | ✓ | ✓ | ✓ |
+| NEWS_DELETE | — | — | — | — | — | — | ✓ | ✓ | ✓ |
+| GROUP_UPDATE | — | — | — | own | — | — | ✓ | ✓ | ✓ |
+| MEMBER_INVITE | — | — | — | own group | — | — | — | ✓ | ✓ |
+| MEMBER_REMOVE | — | — | — | own group | — | — | — | ✓ | ✓ |
+| MEMBER_PROMOTE | — | — | — | — | — | — | — | ✓ | ✓ |
+| RESOURCE_UPLOAD | — | — | ✓ | ✓ | ✓ | — | ✓ | ✓ | ✓ |
+| RESOURCE_DELETE | — | — | own | own | own | — | ✓ | ✓ | ✓ |
+| PROJECT_MANAGE | — | — | — | own group | — | — | ✓ | ✓ | ✓ |
+| CONTENT_EDIT | — | — | — | — | — | — | — | ✓ | ✓ |
+| PROFILE_EDIT_ANY | — | — | — | — | — | — | — | ✓ | ✓ |
+| USER_MANAGE | — | — | — | — | — | — | — | — | ✓ |
+| ASSET_MANAGE | — | — | — | — | — | ✓ | — | ✓ | ✓ |
+| DOCUMENT_UPLOAD | — | — | — | — | ✓ | ✓ | ✓ | ✓ | ✓ |
+| DOCUMENT_DELETE | — | — | — | — | — | ✓ | ✓ | ✓ | ✓ |
+| HOT_TOPIC_POST | — | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| HOT_TOPIC_MODERATE | — | — | — | — | — | — | ✓ | ✓ | ✓ |
 
 **"own"** = scope-checked in the router (owner or elevated role passes, others get 403).
 

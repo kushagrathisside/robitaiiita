@@ -33,6 +33,7 @@ jobs:
       DATABASE_URL_TEST: postgresql+asyncpg://robita:test_password@localhost:5432/robita_test
       SECRET_KEY: ci_test_secret_not_for_production_use
       RATE_LIMIT_ENABLED: "false"
+      UPLOAD_DIR: /tmp/robita_uploads
       S3_ENDPOINT: ""
       REDIS_URL: ""
 

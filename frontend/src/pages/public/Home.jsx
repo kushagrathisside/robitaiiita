@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  ChevronDown, Brain, Navigation, Eye, Cpu, Network, MessageSquare,
+  ChevronDown, Brain, Navigation, Eye, Cpu, MessageSquare,
   ArrowRight, Quote
 } from "lucide-react";
 import { researchGroupsApi, newsApi } from "../../lib/api";

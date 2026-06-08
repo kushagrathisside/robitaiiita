@@ -39,6 +39,17 @@ class Permission(StrEnum):
     # Users
     USER_MANAGE = auto()
 
+    # Asset Registry
+    ASSET_MANAGE = auto()     # create / edit / delete lab assets
+
+    # Document Registry
+    DOCUMENT_UPLOAD = auto()  # register / upload institutional documents
+    DOCUMENT_DELETE = auto()  # delete documents (scope-checked for own)
+
+    # Hot Topics
+    HOT_TOPIC_POST     = auto()  # create posts in the social feed
+    HOT_TOPIC_MODERATE = auto()  # delete any post / comment
+
 
 _S = frozenset
 
@@ -46,21 +57,23 @@ ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
     # Alumni: portal login + own profile edit only
     UserRole.alumni: _S([]),
 
-    # Students: read notices
+    # Students: read notices, participate in hot topics
     UserRole.student: _S([
         Permission.NOTICE_READ,
+        Permission.HOT_TOPIC_POST,
     ]),
 
-    # Faculty: share resources, post news, read notices
+    # Faculty: share resources, post news, read notices, hot topics
     UserRole.faculty: _S([
         Permission.NOTICE_READ,
         Permission.RESOURCE_UPLOAD,
         Permission.RESOURCE_DELETE,   # scope-checked (own)
         Permission.NEWS_CREATE,
         Permission.NEWS_UPDATE,       # scope-checked (own)
+        Permission.HOT_TOPIC_POST,
     ]),
 
-    # Research Group Lead: full group management
+    # Research Group Lead: full group management + hot topics
     UserRole.research_group_lead: _S([
         Permission.NOTICE_READ,
         Permission.RESOURCE_UPLOAD,
@@ -69,9 +82,10 @@ ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
         Permission.MEMBER_INVITE,     # scope-checked (own group)
         Permission.MEMBER_REMOVE,     # scope-checked (own group)
         Permission.PROJECT_MANAGE,    # scope-checked (own group)
+        Permission.HOT_TOPIC_POST,
     ]),
 
-    # Management Committee: notices + news + resources
+    # Management Committee: notices + news + resources + document upload
     UserRole.management_committee: _S([
         Permission.NOTICE_READ,
         Permission.NOTICE_CREATE,
@@ -80,6 +94,19 @@ ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
         Permission.NEWS_UPDATE,       # scope-checked (own)
         Permission.RESOURCE_UPLOAD,
         Permission.RESOURCE_DELETE,   # scope-checked (own)
+        Permission.DOCUMENT_UPLOAD,
+        Permission.HOT_TOPIC_POST,
+    ]),
+
+    # Lab Assistant: notices + both registries + hot topics
+    UserRole.lab_assistant: _S([
+        Permission.NOTICE_READ,
+        Permission.NOTICE_CREATE,
+        Permission.NOTICE_UPDATE,     # scope-checked (own)
+        Permission.ASSET_MANAGE,
+        Permission.DOCUMENT_UPLOAD,
+        Permission.DOCUMENT_DELETE,   # scope-checked (own)
+        Permission.HOT_TOPIC_POST,
     ]),
 
     # Moderator: full content management, no member/user management
@@ -95,6 +122,10 @@ ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
         Permission.RESOURCE_DELETE,
         Permission.GROUP_UPDATE,
         Permission.PROJECT_MANAGE,
+        Permission.DOCUMENT_UPLOAD,
+        Permission.DOCUMENT_DELETE,
+        Permission.HOT_TOPIC_POST,
+        Permission.HOT_TOPIC_MODERATE,
     ]),
 
     # CIR Head: everything except user account management
@@ -115,6 +146,11 @@ ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
         Permission.PROJECT_MANAGE,
         Permission.PROFILE_EDIT_ANY,
         Permission.CONTENT_EDIT,
+        Permission.ASSET_MANAGE,
+        Permission.DOCUMENT_UPLOAD,
+        Permission.DOCUMENT_DELETE,
+        Permission.HOT_TOPIC_POST,
+        Permission.HOT_TOPIC_MODERATE,
     ]),
 
     # Admin: all permissions

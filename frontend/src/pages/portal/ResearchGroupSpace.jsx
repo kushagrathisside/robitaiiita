@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Plus, ChevronDown, ChevronUp, FileText, UserPlus, Trash2, Edit2, Download } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
@@ -74,7 +74,7 @@ export function ResearchGroupSpace() {
   const groupId = user?.research_group_id;
 
   useEffect(() => {
-    if (!groupId) { setLoading(false); return; }
+    if (!groupId) { queueMicrotask(() => setLoading(false)); return; }
     (async () => {
       try {
         const [grp, mems, projs, upds, res] = await Promise.all([

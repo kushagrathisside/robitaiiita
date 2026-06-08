@@ -12,7 +12,7 @@ export function ResetPassword() {
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    if (!token) setErr("Missing or invalid reset link. Please request a new one.");
+    if (!token) queueMicrotask(() => setErr("Missing or invalid reset link. Please request a new one."));
   }, [token]);
 
   const handleSubmit = async (e) => {

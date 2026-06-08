@@ -89,7 +89,7 @@ export function NoticeBoard() {
 
   const canCreate = CAN_CREATE.includes(user?.role);
 
-  const load = async (skip = 0, append = false) => {
+  const load = (skip = 0, append = false) => { (async () => {
     if (skip === 0) setLoading(true); else setLoadingMore(true);
     try {
       const res = await noticesApi.list({ limit: PAGE, skip });
@@ -102,7 +102,7 @@ export function NoticeBoard() {
       setLoading(false);
       setLoadingMore(false);
     }
-  };
+  })(); };
 
   useEffect(() => { load(0, false); }, []);
 

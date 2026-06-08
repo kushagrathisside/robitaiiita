@@ -49,15 +49,15 @@ TEST_GROUPS = [
 
 # (id, name, email, password, role, research_group_id)
 TEST_USERS = [
-    ("tu-student",  "Test Student",    "student@t.local",  "pass", UserRole.student,            "tg-001"),
-    ("tu-rglead",   "Test RG Lead",    "rglead@t.local",   "pass", UserRole.research_group_lead, "tg-001"),
-    ("tu-rglead2",  "Test RG Lead 2",  "rglead2@t.local",  "pass", UserRole.research_group_lead, "tg-002"),
-    ("tu-mc",       "Test MC",         "mc@t.local",       "pass", UserRole.management_committee, None),
-    ("tu-mod",      "Test Moderator",  "mod@t.local",      "pass", UserRole.moderator,           None),
-    ("tu-pres",     "Test President",  "pres@t.local",     "pass", UserRole.president,           None),
-    ("tu-admin",    "Test Admin",      "admin@t.local",    "pass", UserRole.admin,               None),
+    ("tu-student",  "Test Student",    "student@t.com",  "pass", UserRole.student,            "tg-001"),
+    ("tu-rglead",   "Test RG Lead",    "rglead@t.com",   "pass", UserRole.research_group_lead, "tg-001"),
+    ("tu-rglead2",  "Test RG Lead 2",  "rglead2@t.com",  "pass", UserRole.research_group_lead, "tg-002"),
+    ("tu-mc",       "Test MC",         "mc@t.com",       "pass", UserRole.management_committee, None),
+    ("tu-mod",      "Test Moderator",  "mod@t.com",      "pass", UserRole.moderator,           None),
+    ("tu-pres",     "Test President",  "pres@t.com",     "pass", UserRole.cir_head,            None),
+    ("tu-admin",    "Test Admin",      "admin@t.com",    "pass", UserRole.admin,               None),
     # Extra user — target of invite/profile edit tests
-    ("tu-target",   "Test Target",     "target@t.local",   "pass", UserRole.student,             None),
+    ("tu-target",   "Test Target",     "target@t.com",   "pass", UserRole.student,             None),
 ]
 
 # Role key → user ID, for convenience in tests
@@ -104,12 +104,12 @@ async def setup_database():
                 id=uid, name=name, email=email,
                 hashed_password=hash_password(pw),
                 role=role, research_group_id=gid, is_active=True,
-                skills=[], publications=[], achievements=[],
+                skills=[],
             ))
             if gid:
                 session.add(Member(
-                    id=f"m-{uid}", user_id=uid, name=name, email=email,
-                    research_group_id=gid, role=role.value,
+                    id=f"m-{uid}", user_id=uid, research_group_id=gid,
+                    role_in_group="lead" if role == UserRole.research_group_lead else "member",
                 ))
 
         await session.commit()
@@ -136,3 +136,5 @@ def _bearer(user_id: str) -> dict:
 def h():
     """Auth headers keyed by role alias. h()['student'], h()['admin'], etc."""
     return {key: _bearer(uid) for key, uid in U.items()}
+
+

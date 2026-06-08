@@ -56,7 +56,7 @@ export function AuthProvider({ children }) {
     } catch (err) {
       const msg = err.response?.data?.detail || "Login failed. Check your credentials.";
       setError(msg);
-      throw new Error(msg);
+      throw new Error(msg, { cause: err });
     } finally {
       setLoading(false);
     }
@@ -76,6 +76,7 @@ export function AuthProvider({ children }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- hook lives alongside its provider
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be used within AuthProvider");

@@ -2,6 +2,8 @@
 import pytest
 from httpx import AsyncClient
 
+pytestmark = pytest.mark.asyncio(loop_scope="session")
+
 
 NOTICE_BODY = {
     "title": "Test Notice",

@@ -2,6 +2,8 @@
 import pytest
 from httpx import AsyncClient
 
+pytestmark = pytest.mark.asyncio(loop_scope="session")
+
 
 class TestPublicProfile:
     async def test_get_existing_profile_no_auth(self, client: AsyncClient):
@@ -55,22 +57,30 @@ class TestUpdateOwnProfile:
         assert body["linkedin_url"] == "https://linkedin.com/in/testuser"
 
     async def test_patch_publications(self, client: AsyncClient, h):
-        pubs = [{"title": "Gesture Recognition via CNNs",
-                 "venue": "IROS 2024", "year": "2024",
-                 "authors": "Test Author", "url": "https://doi.org/10.test"}]
-        r = await client.patch("/api/profile/me",
-            json={"publications": pubs}, headers=h["rg_lead"])
+        # Publications live in their own table/router (not on the profile PATCH body).
+        pub = {"title": "Gesture Recognition via CNNs",
+               "venue": "IROS 2024", "year": 2024,
+               "authors": "Test Author", "url": "https://doi.org/10.test"}
+        created = await client.post("/api/publications", json=pub, headers=h["rg_lead"])
+        assert created.status_code == 201
+
+        r = await client.get("/api/profile/tu-rglead")
         assert r.status_code == 200
-        assert len(r.json()["publications"]) == 1
-        assert r.json()["publications"][0]["venue"] == "IROS 2024"
+        pubs = r.json()["publications"]
+        assert len(pubs) == 1
+        assert pubs[0]["venue"] == "IROS 2024"
 
     async def test_patch_achievements(self, client: AsyncClient, h):
-        achs = [{"title": "Best Paper Award", "date": "2024-03-15",
-                 "description": "Awarded at ICRA 2024"}]
-        r = await client.patch("/api/profile/me",
-            json={"achievements": achs}, headers=h["pres"])
+        # Achievements live in their own table/router (not on the profile PATCH body).
+        ach = {"title": "Best Paper Award", "date": "2024-03-15",
+               "description": "Awarded at ICRA 2024"}
+        created = await client.post("/api/achievements", json=ach, headers=h["pres"])
+        assert created.status_code == 201
+
+        r = await client.get("/api/profile/tu-pres")
         assert r.status_code == 200
-        assert r.json()["achievements"][0]["title"] == "Best Paper Award"
+        achs = r.json()["achievements"]
+        assert achs[0]["title"] == "Best Paper Award"
 
     async def test_patch_bio_too_long_rejected(self, client: AsyncClient, h):
         r = await client.patch("/api/profile/me",
@@ -102,7 +112,15 @@ class TestAdminEditAnyProfile:
         assert r.json()["bio"] == "Set by admin"
 
     async def test_non_admin_cannot_edit_others(self, client: AsyncClient, h):
-        for role in ("student", "rg_lead", "mc", "mod", "pres"):
+        # cir_head (alias "pres") also holds PROFILE_EDIT_ANY — excluded here,
+        # see test_cir_head_can_edit_others below.
+        for role in ("student", "rg_lead", "mc", "mod"):
             r = await client.patch("/api/profile/tu-target",
                 json={"bio": "Unauthorized"}, headers=h[role])
             assert r.status_code == 403, f"{role} should be 403"
+
+    async def test_cir_head_can_edit_others(self, client: AsyncClient, h):
+        r = await client.patch("/api/profile/tu-target",
+            json={"bio": "Set by CIR Head"}, headers=h["pres"])
+        assert r.status_code == 200
+        assert r.json()["bio"] == "Set by CIR Head"
