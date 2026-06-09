@@ -1,18 +1,12 @@
 # ── Stage 1: Build ────────────────────────────────────────────────────────────
-# Uses pre-installed node_modules from the host (same offline strategy as
-# backend/wheels/) — avoids npm registry access on restricted networks.
-# Before the first build (or after adding packages): npm install
-#
-# node:22-slim (Debian/glibc) matches the host ABI so native addons in
-# node_modules (e.g. @rolldown/binding-linux-x64-gnu) work without re-install.
-# Alpine uses musl and would need a separate musl binary.
+# node:22-slim (Debian/glibc) required for Rolldown/Vite 8 native binaries.
+# Alpine uses musl and lacks the glibc binding variant.
 FROM node:22-slim AS builder
 
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-# Copy pre-installed node_modules from the build context (offline install)
-COPY node_modules ./node_modules
+RUN npm ci
 
 COPY . .
 
